@@ -1,3 +1,5 @@
+<a href="https://www.playpingpong.app/"><img src="https://www.playpingpong.app/logo.png" alt="PingPong" width="96" height="96"></a>
+
 # PingPong for Rust
 
 Reserved for a PingPong engine in Rust, with a command line program and possibly a desktop app on top of it.
