@@ -1,0 +1,23 @@
+.github/workflows/build.yml
+  s_5183fe015b864a::t_a5e9eda70c2b5a 129-137,139-140,143,154,165,167-168,171,182
+crates/pingpong-cli/src/curl.rs
+  s_5183fe015b864a::t_a64c82b3443209 160-165,169-187,194,202
+crates/pingpong-cli/tests/curl.rs
+  s_5183fe015b864a::t_812117dd176f1d 218-233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "04f21d0d062b8c89a2372b8e50f144603766be8f",
+  "prompts": {},
+  "sessions": {
+    "s_5183fe015b864a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c0bbf29-8d34-48de-8d1f-e9d14bab5725",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
