@@ -29,6 +29,15 @@ jobs:
             echo "CHANGELOG.md still says that $version isn't released"
             exit 1
           fi
+      - name: The token has to be able to change the lists for Homebrew and Scoop
+        # Otherwise only the end of a final release would notice that it is wrong or expired. This changes nothing.
+        env:
+          GH_TOKEN: ${{ secrets.LISTS_TOKEN }}
+        run: |
+          gh auth setup-git
+          for repo in homebrew-packages scoop-bucket; do
+            git push --dry-run "https://github.com/0xdps/$repo.git" "HEAD:refs/heads/pingpong-$VERSION"
+          done
 
   build:
     needs: check
@@ -119,7 +128,7 @@ jobs:
               git diff --cached --quiet && exit 0
               git switch -q -c "pingpong-$VERSION"
               git commit -q -m "PingPong CLI ${VERSION#v}"
-              git push -q origin "pingpong-$VERSION"
+              git push -q --force origin "pingpong-$VERSION"
               gh pr create --title "PingPong CLI ${VERSION#v}" --body "From https://github.com/play-pingpong/pingpong-cli/releases/tag/$VERSION"
               gh pr merge --merge --delete-branch
             )
