@@ -137,8 +137,8 @@ jobs:
               git switch -q -c "pingpong-$VERSION"
               git commit -q -m "PingPong CLI ${VERSION#v}"
               git push -q --force origin "pingpong-$VERSION"
-              gh pr create --title "PingPong CLI ${VERSION#v}" --body "From https://github.com/play-pingpong/pingpong-cli/releases/tag/$VERSION"
-              gh pr merge --merge --delete-branch
+              gh pr create --head "pingpong-$VERSION" --title "PingPong CLI ${VERSION#v}" --body "From https://github.com/play-pingpong/pingpong-cli/releases/tag/$VERSION"
+              gh pr merge "pingpong-$VERSION" --merge --delete-branch
             )
           done
 

@@ -90,9 +90,10 @@ jobs:
 
   macos-arm64:
     needs: build
+    # Not in a release, which starts with a pushed tag: when GitHub has no machine, it cancels this job, and that
+    # would stop everything after it. The pull request before a release tries it.
+    if: ${{ github.event_name != 'push' }}
     runs-on: macos-latest
-    # Without a machine it can't be tried, but that doesn't stop the rest
-    continue-on-error: true
     steps:
       - uses: actions/download-artifact@v8
         with:
