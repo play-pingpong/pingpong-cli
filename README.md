@@ -2,27 +2,102 @@
 
 # PingPong CLI
 
-The PingPong command line program, in Rust. It sends requests and runs [PingPong projects](https://github.com/play-pingpong/pingpong-format) in a terminal or in CI: the same folders that the web app imports and exports.
+**Your API tests, on every commit.** `pingpong` runs the test suites of your project in a terminal and in CI/CD. One command says whether your API still works, and one exit code stops the pipeline when it doesn't.
 
-It will replace the Node CLI, [`@pingpong-js/cli`](https://github.com/play-pingpong/pingpong-js/tree/trunk/packages/cli). Until then that one is the released version, and this one has to be built from source.
+[![Test](https://github.com/play-pingpong/pingpong-cli/actions/workflows/test.yml/badge.svg)](https://github.com/play-pingpong/pingpong-cli/actions)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-## Build it
+> **Status: in development.** There is no release yet, so you have to [build it from source](#installation). What is described here works today.
 
-Needs [Rust](https://www.rust-lang.org/tools/install) 1.89 or newer.
+## Why PingPong
+
+PingPong is part of building an API, from day one. It isn't one more testing tool that comes in when the work is done.
+
+Usually, the same knowledge about an API is written down again and again: as a request someone tries out, as a shared collection, as a test, as a script for CI and as documentation. The copies drift apart, and nobody knows which one is right. With PingPong, the first request you try while writing an endpoint **becomes** the test that protects it, the collection your team shares and the check that runs before every release. It is all kept as plain text in your project, so it grows with your API.
+
+[Read the whole story](https://github.com/play-pingpong) and see how a project develops from the first request to CI.
+
+## What the command line adds
+
+You build requests, checks and test suites in the [web app](https://www.playpingpong.app/table/) while you write your API. The command line is what makes them work for you every day:
+
+- **In your pipeline** it runs all suites before a release, so a broken API doesn't get out.
+- **In your terminal** it answers "did I break something?" without leaving your editor.
+- **In your scripts** it sends requests, picks values out of responses and passes them on.
+
+It reads the same project folder as the app and gives the same results, because both have to pass the same [test cases](https://github.com/play-pingpong/pingpong-format). It is a single program and needs no runtime such as Node.js.
+
+## Installation
+
+You need [Rust](https://www.rust-lang.org/tools/install) 1.89 or newer.
 
 ```bash
 git clone --recurse-submodules https://github.com/play-pingpong/pingpong-cli.git
 cd pingpong-cli
 cargo install --path crates/pingpong-cli
+pingpong --version
 ```
 
-This puts `pingpong` in `~/.cargo/bin`. If the Node CLI is installed too, both have the same name and the first one in your `PATH` is used.
+This installs `pingpong` in `~/.cargo/bin`. The Node version has the same name. If both are installed, the first one in your `PATH` is used.
 
-## Send a request
+## Get started
+
+**Run a project.** In the web app, choose **Export** in the menu of a collection, and unpack the file into your repository, for example as `my-api`. Then run it:
+
+```bash
+pingpong run my-api
+```
+
+**Or start with a single request.** [LeMock](https://www.lemock.dev) is a free API for practicing:
+
+```bash
+pingpong send GET https://api.lemock.dev/users/1 --assert "status == 200" "body.id == 1"
+```
+
+## Contents
+
+[Running a project](#running-a-project) · [Sending a request](#sending-a-request) · [Checks](#checks) · [Environments](#environments) · [Cookies and history](#cookies-and-history) · [Collections](#collections) · [Settings](#settings) · [Stored data](#stored-data) · [Exit codes](#exit-codes) · [Limitations](#limitations)
+
+## Running a project
+
+A project is a folder with one text file for each request, described in the [project format](https://github.com/play-pingpong/pingpong-format). The web app creates one when you export a collection.
+
+```bash
+pingpong run my-api                                # all suites
+pingpong run my-api suites/smoke.suite.yaml        # one suite
+pingpong run my-api --env staging                  # with environments/staging.yml
+```
+
+```
+Smoke (dev)
+  ✓ users/login.yml 200, 31 ms
+      ✓ res.status eq 200
+  ✗ users/profile.yml 200, 12 ms
+      ✗ res.body.name eq Ada, found "Bob"
+
+2 requests: 1 passed, 1 failed
+```
+
+- **Without a suite** in the project, all its requests run in the order the web app shows them. One that doesn't check its status then needs a 2xx.
+- **Secrets** are never in the project. Set them as environment variables: `PINGPONG_SECRET_password` for the secret `password`. Write `_` for a `-` or `.` in the name.
+- **`--json`** prints one line of JSON for each suite, in the shape the format describes.
+- **A failed check** shows the value it found. Keep that in mind for checks on tokens when others can read the log.
+
+### Using it in CI
+
+The program ends with an [exit code](#exit-codes) other than 0 as soon as something fails, so the job stops:
+
+```yaml
+- run: pingpong run my-api --env staging
+  env:
+    PINGPONG_SECRET_password: ${{ secrets.API_PASSWORD }}
+```
+
+## Sending a request
 
 ```bash
 pingpong send GET https://api.lemock.dev/users
-pingpong send POST https://api.lemock.dev/users -H "X-Key: abc" -d '{"name":"Ann"}'
+pingpong send POST https://api.example.com/users -H "X-Key: abc" -d '{"name":"Ann"}'
 ```
 
 | Option | What it does |
@@ -46,7 +121,7 @@ pingpong send POST https://api.lemock.dev/users -H "X-Key: abc" -d '{"name":"Ann
 
 The answer goes to stdout, and its status and the checks go to stderr, so `pingpong send GET <url> | jq` works.
 
-### Checks
+## Checks
 
 ```bash
 pingpong send GET https://api.lemock.dev/users/1 -a "status == 200" "time < 2000" "body.id == 1" "body.email exists"
@@ -58,9 +133,9 @@ pingpong send GET https://api.lemock.dev/users/1 -a "status == 200" "time < 2000
 | `header.content-type` | A header, with the value in quotes: `header.content-type contains "json"` |
 | `body.user.name`, `body.items[0].id`, `body.items.length` | A value in a JSON answer |
 
-Besides the comparisons, headers and values also have `contains`, `startsWith`, `endsWith` and `exists`. These are the checks of the Node CLI. Projects have [their own](https://github.com/play-pingpong/pingpong-format#assertions), which are stricter: there, the text `"7"` isn't equal to the number 7.
+Besides the comparisons, headers and values also have `contains`, `startsWith`, `endsWith` and `exists`. These are the checks of the Node CLI. Projects have [their own](https://github.com/play-pingpong/pingpong-format/blob/trunk/SPECIFICATION.md#assertions), which are stricter: there, the text `"7"` isn't equal to the number 7.
 
-### Environments
+## Environments
 
 An environment has variables that `send` fills in, in the url, headers and body.
 
@@ -84,10 +159,10 @@ pingpong send GET "{{api}}/customers/{{customer}}"
 
 - `{{name}}` and `${name}` are filled in, and an unknown name is an error. `$name` is filled in too, but stays as it is when there is no such variable, because it is often just text, as in GraphQL.
 - In a shell, write texts with `$` in single quotes. Otherwise the shell fills them in first.
-- They are saved on [this computer](#what-is-saved), not in a project.
-- A [project](#run-a-project) doesn't use them. It has its own in its folder.
+- They are saved on [this computer](#stored-data), not in a project.
+- A [project](#running-a-project) doesn't use them. It has its own in its folder.
 
-### Cookies and history
+## Cookies and history
 
 `send` keeps the cookies of a server and sends them with the next command. A `Cookie` header that you write yourself is sent instead of them. It also keeps every request that got an answer, with the answer. With `-c`, it sends the cookies but keeps nothing.
 
@@ -100,7 +175,7 @@ pingpong send GET "{{api}}/customers/{{customer}}"
 | `history --clear` | Deletes the history, after asking |
 | `history --export <file>`, `history --import <file>` | Writes it to a file, or replaces it with the one in a file |
 
-### Collections
+## Collections
 
 A collection is a list of requests on this computer. They run in order, and a request can use values from the answers before it.
 
@@ -122,9 +197,9 @@ pingpong collection:run shop
 
 `collection:run` uses the environment in use, or another one with `--env <name>`. With `--file` it takes a file instead of a name. It stops at the first request that fails. The requests of a run share cookies and extracted values, and nothing of it is kept afterwards.
 
-To share requests with others or with the web app, use a [project](#run-a-project).
+To share requests with others or with the web app, use a [project](#running-a-project).
 
-### Settings
+## Settings
 
 `config` prints all settings, `config --get <key>` prints one, and `config --set <key>=<value>` changes one.
 
@@ -135,40 +210,9 @@ To share requests with others or with the web app, use a [project](#run-a-projec
 | `autoSaveHistory` | true | Whether `send` adds to the history |
 | `theme` | dark | Has no effect. The Node CLI has it too. |
 
-### What is saved
+## Stored data
 
 Environments, cookies, history, collections and settings are files in `~/.config/pingpong`, the same ones that the Node CLI uses. Only you can read them, but they aren't encrypted, and the history has headers and bodies as they were sent, with tokens and passwords. Use `--no-save` for requests that shouldn't be written down. Files that you export get the usual permissions of new files, so others on the computer may be able to read them.
-
-## Run a project
-
-```bash
-pingpong run my-api                                # all suites
-pingpong run my-api suites/smoke.suite.yaml        # one suite
-pingpong run my-api --env staging                  # with environments/staging.yml
-```
-
-```
-Smoke (dev)
-  ✓ users/login.yml 200, 31 ms
-      ✓ res.status eq 200
-  ✗ users/profile.yml 200, 12 ms
-      ✗ res.body.name eq Ada, found "Bob"
-
-2 requests: 1 passed, 1 failed
-```
-
-- **Without a suite** in the project, all its requests run in the order the web app shows them. One that doesn't check its status then needs a 2xx.
-- **Secrets** are never in the project. Set them as environment variables: `PINGPONG_SECRET_password` for the secret `password`. Write `_` for a `-` or `.` in the name.
-- **`--json`** prints one line of JSON for each suite, in the shape the format describes.
-- **A failed check** shows the value it found. Keep that in mind for checks on tokens when others can read the log.
-
-### In CI
-
-```yaml
-- run: pingpong run my-api --env staging
-  env:
-    PINGPONG_SECRET_password: ${{ secrets.API_PASSWORD }}
-```
 
 ## Exit codes
 
@@ -178,28 +222,36 @@ Smoke (dev)
 | 1 | A failed check, no answer, a part of the answer that isn't there, an unknown variable, something unsupported, or nothing to run |
 | 2 | The command itself is wrong |
 
-## Not supported yet
+## Limitations
 
-- These parts of the Node CLI: `load`, `collection:run --load` and `request`. They come next.
-- OAuth 2.0. A request that uses it is an error.
-- Whole workspaces. Run one of the collections in it. An export of that collection from the web app can include the shared environments it uses.
-- Servers with a certificate that only your company trusts
+These things don't work yet:
 
-## Work on it
+- **Load tests and the interactive mode** of the Node version (`load`, `collection:run --load` and `request`). They come next.
+- **OAuth 2.0:** a request that uses it is reported as an error.
+- **Whole workspaces:** run one of the collections in it instead. When you export that collection from the web app, you can include the shared environments it uses.
+- **Private certificates:** servers whose certificate only your company trusts can't be reached.
 
-| Folder | What is in it |
-|---|---|
-| `crates/pingpong-core` | The library: reads projects, builds and sends requests, runs suites |
-| `crates/pingpong-cli` | The program: reads the command and prints the result |
-| `format` | [pingpong-format](https://github.com/play-pingpong/pingpong-format) as a submodule at a fixed commit, for its test cases |
+## The PingPong family
 
-```bash
-git submodule update --init     # once, if you cloned without --recurse-submodules
-cargo test
-cargo fmt
-cargo clippy --all-targets
-```
+The [command line for Node.js](https://www.npmjs.com/package/@pingpong-js/cli) is the predecessor of this program. It is available on npm, but can't run projects.
 
-`cargo test` runs every case of the format, and the built program against a local server.
+Every product can be used on its own. The web app, the command line and Core all work with the same projects.
 
-Clients share no code. They read and write the same project files and pass the same test cases, so a collection made with one works in all of them. The other repositories are on the [page of PingPong](https://github.com/play-pingpong).
+| Product | Use it to | Status |
+|---|---|---|
+| [**Web app**](https://www.playpingpong.app/table/) | Build requests, collections and test suites, run them, and see why something failed | Available |
+| [**Browser extension**](https://github.com/play-pingpong/pingpong-extension) | Let the web app reach servers that don't allow requests from web pages | In review at the stores |
+| [**Core**](https://www.npmjs.com/package/@pingpong-js/core) | Run projects from your own JavaScript code | Available |
+| [**Fetch**](https://www.npmjs.com/package/@pingpong-js/fetch) | Call APIs from your application | Available |
+| [**Project format**](https://github.com/play-pingpong/pingpong-format) | Understand the files of a project, or build a tool of your own | Available |
+
+## Help and development
+
+- **Questions and problems:** the [support page](https://www.playpingpong.app/support) helps with common ones and says how to reach us.
+- **Bugs and ideas:** open an [issue](https://github.com/play-pingpong/pingpong-cli/issues).
+- **Working on the code:** [DEVELOPMENT.md](DEVELOPMENT.md) explains the setup, the structure and the tests. The [contributing guide](https://github.com/play-pingpong/.github/blob/trunk/CONTRIBUTING.md) applies to all PingPong projects.
+- **Security problems:** please report them [privately](https://github.com/play-pingpong/.github/blob/trunk/SECURITY.md).
+
+## License
+
+[MIT](LICENSE). PingPong is a product of [0xlabs.space](https://www.0xlabs.space), developed by [0xdps](https://www.dps.codes/).
