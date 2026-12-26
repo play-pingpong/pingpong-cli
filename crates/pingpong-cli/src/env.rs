@@ -113,6 +113,7 @@ impl Environments {
     }
 }
 
+#[derive(Clone)]
 pub struct Variables {
     pub values: Map<String, Value>,
     /// Where they come from

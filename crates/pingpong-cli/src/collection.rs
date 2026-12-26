@@ -3,14 +3,17 @@
 use std::collections::BTreeMap;
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::io::{IsTerminal, Write, stdout};
+use std::time::Duration;
 
 use clap::{Args, Subcommand};
-use pingpong_core::{Client, Cookies, Result};
+use pingpong_core::{Client, Cookies, Outgoing, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::checks::check;
 use crate::config::Settings;
 use crate::env::{Environments, Variables, as_text};
+use crate::load::Plan;
 use crate::send::{
     Extract, describe, fill, parse_extracts, parse_header, print_body, print_checks,
     print_extracts, read_data, send_one,
@@ -86,6 +89,21 @@ pub struct RunArguments {
     /// Also print the headers of the answers
     #[arg(long)]
     show_headers: bool,
+    /// Let several users run it again and again, and measure how long the answers take
+    #[arg(long)]
+    load: bool,
+    /// How many times to run it. Without it 10, or as often as fits in --duration.
+    #[arg(short = 'n', long, requires = "load")]
+    requests: Option<u64>,
+    /// How many users run it at the same time
+    #[arg(short, long, requires = "load", default_value_t = 5, value_parser = clap::value_parser!(u64).range(1..))]
+    concurrency: u64,
+    /// Seconds after which no user starts again
+    #[arg(short, long, requires = "load")]
+    duration: Option<u64>,
+    /// Write the results to a file as JSON
+    #[arg(short, long, value_name = "FILE", requires = "load")]
+    output: Option<String>,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -297,6 +315,10 @@ fn send_all(arguments: &RunArguments) -> Result<bool> {
     }
     let timeout = Settings::load()?.default_timeout;
     let mut variables = Environments::load()?.variables(arguments.env.as_deref())?;
+    let base_url = collection.base_url.as_deref();
+    if arguments.load {
+        return send_many(arguments, &requests, base_url, &variables, timeout);
+    }
     // The requests share cookies, and each run starts without
     let client = client(None, Some(Cookies::default()))?;
     let mut is_passed = true;
@@ -306,7 +328,7 @@ fn send_all(arguments: &RunArguments) -> Result<bool> {
         match send_saved(
             &client,
             request,
-            collection.base_url.as_deref(),
+            base_url,
             &mut variables,
             timeout,
             arguments.show_headers,
@@ -332,14 +354,79 @@ enum Outcome {
     Failed,
 }
 
-fn send_saved(
-    client: &Client,
+/// What users do in a load test: the whole collection from the start, until something fails
+fn send_many(
+    arguments: &RunArguments,
+    requests: &[&Value],
+    base_url: Option<&str>,
+    variables: &Variables,
+    timeout: u64,
+) -> Result<bool> {
+    let plan = Plan {
+        turns: arguments
+            .requests
+            .or(arguments.duration.is_none().then_some(10)),
+        duration: arguments.duration.map(Duration::from_secs),
+        users: arguments.concurrency,
+        ramp_up: Duration::ZERO,
+        rate: None,
+    };
+    plan.run(false, arguments.output.as_deref(), &|client, tally| {
+        client.forget_cookies();
+        let mut variables = variables.clone();
+        for request in requests {
+            let label = format!("{}: ", as_text(&request["name"]));
+            let Prepared {
+                outgoing,
+                checks,
+                extracts,
+            } = match prepare(request, base_url, &variables, timeout) {
+                Ok(prepared) => prepared,
+                Err(problem) => return tally.reject(format!("{label}{problem}")),
+            };
+            let Some((answer, milliseconds)) = tally.send(client, &outgoing, &label) else {
+                return;
+            };
+            if checks.is_empty() && !tally.expect_success(&answer, &label) {
+                return;
+            }
+            if let Some(text) = checks
+                .iter()
+                .find(|text| check(text, &answer, milliseconds).is_err())
+            {
+                return tally.fail(format!("{label}the check \"{text}\" failed"));
+            }
+            for entry in &extracts {
+                match entry.find(&answer) {
+                    Ok(Some(value)) => drop(
+                        variables
+                            .values
+                            .insert(entry.name.clone(), json!(as_text(&value))),
+                    ),
+                    Ok(None) => {
+                        return tally
+                            .fail(format!("{label}there is no {} in the answer", entry.path));
+                    }
+                    Err(problem) => return tally.fail(format!("{label}{problem}")),
+                }
+            }
+        }
+    })
+}
+
+/// A saved request with its variables filled in
+struct Prepared {
+    outgoing: Outgoing,
+    checks: Vec<String>,
+    extracts: Vec<Extract>,
+}
+
+fn prepare(
     request: &Value,
     base_url: Option<&str>,
-    variables: &mut Variables,
+    variables: &Variables,
     timeout: u64,
-    with_headers: bool,
-) -> Result<Outcome> {
+) -> Result<Prepared> {
     let request: Request = serde_json::from_value(request.clone())
         .map_err(|error| format!("It can't be read: {error}"))?;
     let base_url = base_url
@@ -383,8 +470,26 @@ fn send_saved(
                 "This check isn't written as text, which is not supported: {other}"
             )),
         });
-    let checks = checks.collect::<Result<Vec<_>>>()?;
+    Ok(Prepared {
+        outgoing,
+        checks: checks.collect::<Result<_>>()?,
+        extracts,
+    })
+}
 
+fn send_saved(
+    client: &Client,
+    request: &Value,
+    base_url: Option<&str>,
+    variables: &mut Variables,
+    timeout: u64,
+    with_headers: bool,
+) -> Result<Outcome> {
+    let Prepared {
+        outgoing,
+        checks,
+        extracts,
+    } = prepare(request, base_url, variables, timeout)?;
     let (answer, milliseconds) = send_one(client, &outgoing)?;
     let _ = anstream::stderr().write_all(describe(&answer, milliseconds, with_headers).as_bytes());
     print_body(&answer)?;

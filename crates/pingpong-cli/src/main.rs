@@ -6,7 +6,9 @@ mod config;
 mod cookies;
 mod env;
 mod history;
+mod interactive;
 mod json_path;
+mod load;
 mod run;
 mod send;
 mod store;
@@ -30,6 +32,11 @@ struct Cli {
 enum Command {
     /// Send one request and print the answer
     Send(send::Arguments),
+    /// Ask for the parts of a request one by one, and send it
+    #[command(visible_alias = "i")]
+    Request,
+    /// Send many requests and measure how long the answers take
+    Load(load::Arguments),
     /// Run a PingPong project, or one of its suites
     Run(run::Arguments),
     #[command(flatten)]
@@ -49,6 +56,8 @@ enum Command {
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Send(arguments) => send::send(arguments),
+        Command::Request => interactive::ask().and_then(send::send),
+        Command::Load(arguments) => load::run(arguments),
         Command::Run(arguments) => run::run(arguments),
         Command::Collection(command) => collection::run(command),
         Command::Env(command) => env::run(command),

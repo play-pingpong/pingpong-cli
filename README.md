@@ -56,7 +56,7 @@ pingpong send GET https://api.lemock.dev/users/1 --assert "status == 200" "body.
 
 ## Contents
 
-[Running a project](#running-a-project) · [Sending a request](#sending-a-request) · [Checks](#checks) · [Environments](#environments) · [Cookies and history](#cookies-and-history) · [Collections](#collections) · [Settings](#settings) · [Stored data](#stored-data) · [Exit codes](#exit-codes) · [Limitations](#limitations)
+[Running a project](#running-a-project) · [Sending a request](#sending-a-request) · [Checks](#checks) · [Environments](#environments) · [Cookies and history](#cookies-and-history) · [Collections](#collections) · [Load tests](#load-tests) · [Settings](#settings) · [Stored data](#stored-data) · [Exit codes](#exit-codes) · [Limitations](#limitations)
 
 ## Running a project
 
@@ -120,6 +120,8 @@ pingpong send POST https://api.example.com/users -H "X-Key: abc" -d '{"name":"An
 `-H`, `-f`, `-a` and `-e` take everything up to the next option, so write the method and the url first.
 
 The answer goes to stdout, and its status and the checks go to stderr, so `pingpong send GET <url> | jq` works.
+
+If you don't want to write it all in one line, `pingpong request` asks for the method, url, headers and body one by one, and then sends the request in the same way.
 
 ## Checks
 
@@ -199,6 +201,45 @@ pingpong collection:run shop
 
 To share requests with others or with the web app, use a [project](#running-a-project).
 
+## Load tests
+
+A load test shows how your API behaves when many people use it at the same time. Only run it against servers that are yours, or where you have permission.
+
+```bash
+pingpong load http://localhost:3000/users -n 500 -c 20         # 500 requests from 20 users
+pingpong load http://localhost:3000/users -t 60 --rate 50      # one minute, at most 50 per second
+pingpong collection:run shop --load -n 100 -c 10               # a whole collection, 100 times
+```
+
+```
+500 requests in 6.4 s, 78.1 per second, 21.3 KB per second
+3 failed (0.6%)
+
+Fastest 31 ms, average 48 ms, slowest 210 ms
+50% within 45 ms, 95% within 90 ms, 99% within 180 ms
+
+200: 497
+503: 3
+
+What failed:
+  3x 503 Service Unavailable
+```
+
+| Option | What it does |
+|---|---|
+| `-n`, `--requests <count>` | How many requests to send. The default is 100, or no limit with `--duration`. |
+| `-c`, `--concurrency <count>` | How many users send at the same time. The default is 10. Each one waits for an answer before sending again. |
+| `-t`, `--duration <seconds>` | Stops sending after this time |
+| `-r`, `--ramp-up <seconds>` | Starts the users one after another over this time |
+| `--rate <count>` | The most requests to send in a second |
+| `-m`, `-H`, `-d`, `--timeout` | The method, headers, body and timeout, as in `send` |
+| `-o`, `--output <file>` | Writes the results to a file as JSON |
+| `-q`, `--quiet` | Prints nothing. The exit code still says whether a request failed. |
+
+A request fails when there is no answer, or one with a status of 400 or more.
+
+With `collection:run --load`, `-n` is how often the collection runs (10 by default), `-c` is 5 by default, and `-d` is the duration. Each run is somebody new: it starts without cookies and extracted values, and ends at the first failure. If a request has checks, they decide whether it failed, and not its status.
+
 ## Settings
 
 `config` prints all settings, `config --get <key>` prints one, and `config --set <key>=<value>` changes one.
@@ -218,7 +259,7 @@ Environments, cookies, history, collections and settings are files in `~/.config
 
 | Code | Meaning |
 |---|---|
-| 0 | `send` got an answer, whatever its status, and no check failed. `run` passed everything. |
+| 0 | `send` got an answer, whatever its status, and no check failed. `run` passed everything. In a load test, no request failed. |
 | 1 | A failed check, no answer, a part of the answer that isn't there, an unknown variable, something unsupported, or nothing to run |
 | 2 | The command itself is wrong |
 
@@ -226,7 +267,6 @@ Environments, cookies, history, collections and settings are files in `~/.config
 
 These things don't work yet:
 
-- **Load tests and the interactive mode** of the Node version (`load`, `collection:run --load` and `request`). They come next.
 - **OAuth 2.0:** a request that uses it is reported as an error.
 - **Whole workspaces:** run one of the collections in it instead. When you export that collection from the web app, you can include the shared environments it uses.
 - **Private certificates:** servers whose certificate only your company trusts can't be reached.
