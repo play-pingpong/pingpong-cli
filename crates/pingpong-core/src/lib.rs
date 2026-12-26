@@ -1,6 +1,6 @@
 //! Reads PingPong projects, sends their requests and runs their test suites.
 //!
-//! The format is described in <https://github.com/play-pingpong/pingpong-js/tree/trunk/format>, and
+//! The format is described in <https://github.com/play-pingpong/pingpong-format>, and
 //! `tests/cases.rs` runs its test cases.
 
 mod assertions;
