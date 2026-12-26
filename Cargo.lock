@@ -591,6 +591,7 @@ name = "pingpong-cli"
 version = "0.1.0"
 dependencies = [
  "anstream",
+ "base64",
  "clap",
  "pingpong-core",
  "regex",

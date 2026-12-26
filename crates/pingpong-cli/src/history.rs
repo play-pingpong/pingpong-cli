@@ -69,6 +69,9 @@ pub fn add(
     });
     match &request.body {
         Some(Payload::Text(text)) => item["request"]["body"] = json!(text),
+        Some(Payload::Bytes(bytes)) => {
+            item["request"]["body"] = json!(format!("({} bytes that aren't text)", bytes.len()))
+        }
         Some(Payload::Form(_)) => item["request"]["body"] = json!(files.join(" ")),
         None => {}
     }
