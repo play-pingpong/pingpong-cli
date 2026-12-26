@@ -1,13 +1,14 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use clap::Args;
 use pingpong_core::{
-    Cookies, Options, Outcome, Project, Result, StepResult, SuiteResult, read_file, read_folder,
-    read_project, read_workspace, run_all, run_suite,
+    Cookies, Environment, Options, Outcome, Project, Result, StepResult, SuiteResult,
+    WorkspaceCollection, read_file, read_folder, read_project, read_workspace, run_all, run_suite,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::{GRAY, GREEN, RED, RESET, YELLOW, client, print, shorten};
 
@@ -16,9 +17,10 @@ use crate::{GRAY, GREEN, RED, RESET, YELLOW, client, print, shorten};
     after_help = "A secret variable gets its value from an environment variable: PINGPONG_SECRET_password for the secret \"password\"."
 )]
 pub struct Arguments {
-    /// The folder with opencollection.yml
+    /// The folder of a project or a workspace
     folder: PathBuf,
-    /// One suite, such as suites/smoke.suite.yaml. Without it all suites run, or all requests if there are none.
+    /// One suite, such as suites/smoke.suite.yaml, or one collection of a workspace. Without it all suites run, or
+    /// all requests if there are none.
     suite: Option<String>,
     /// The environment to use instead of the suite's own, by its file name without .yml
     #[arg(short, long)]
@@ -29,104 +31,167 @@ pub struct Arguments {
 }
 
 pub fn run(arguments: Arguments) -> Result<bool> {
-    let project = open(&arguments.folder)?;
-    let suites = match &arguments.suite {
-        Some(suite) => vec![
-            suite
-                .replace('\\', "/")
-                .trim_start_matches("./")
-                .to_string(),
-        ],
-        None => {
-            let broken = project
-                .problems
-                .keys()
-                .filter(|path| path.ends_with(".suite.yaml"));
-            project
-                .suites
-                .keys()
-                .chain(broken)
-                .cloned()
-                .collect::<BTreeSet<_>>()
-                .into_iter()
-                .collect()
-        }
-    };
-
-    let start = |run: &dyn Fn(Options) -> Result<SuiteResult>| {
-        // Each run starts without cookies
-        let client = client(None, Some(Cookies::default()))?;
-        run(Options {
-            environment: arguments.env.clone(),
-            workspace: None,
-            secret: &|name| env::var(secret_variable(name)).ok(),
-            send: &|request| client.send(request),
-            read_file: &|path| read_file(&arguments.folder, path),
-        })
-    };
-    let results: Box<dyn Iterator<Item = (&str, Result<SuiteResult>)>> = if suites.is_empty() {
-        Box::new([("All requests", start(&|options| run_all(&project, options)))].into_iter())
-    } else {
-        Box::new(suites.iter().map(|path| {
-            (
-                path.as_str(),
-                start(&|options| run_suite(&project, path, options)),
-            )
-        }))
-    };
-
-    let mut steps = Vec::new();
-    let mut is_passed = true;
-    for (name, result) in results {
-        let result = match result {
-            Ok(result) => result,
-            Err(problem) => {
-                eprintln!("{name}: {problem}");
-                is_passed = false;
-                continue;
-            }
-        };
-        is_passed &= result.passed;
-        if arguments.json {
-            print(&format!(
-                "{}\n",
-                serde_json::to_string(&result).map_err(|error| error.to_string())?
-            ))?;
-        } else {
-            print(&describe(&result))?;
-        }
-        steps.extend(result.steps);
-    }
-    if steps.is_empty() && is_passed {
-        return Err("There is nothing to run in this project".into());
-    }
-    if !arguments.json && !steps.is_empty() {
-        print(&summary(&steps))?;
-    }
-    Ok(is_passed)
-}
-
-fn open(folder: &Path) -> Result<Project> {
+    let folder = &arguments.folder;
     let files = read_folder(folder)?;
-    if !files.contains_key("opencollection.yml") {
-        if files.contains_key("workspace.yml") {
-            let workspace = read_workspace(&files)?;
-            let paths: Vec<String> = workspace
-                .collections
-                .iter()
-                .map(|found| folder.join(&found.path).display().to_string())
-                .collect();
+    let wanted = arguments.suite.as_ref().map(|path| path.replace('\\', "/"));
+    let wanted = wanted
+        .as_deref()
+        .map(|path| path.trim_start_matches("./").trim_end_matches('/'));
+    let mut all = Results {
+        is_json: arguments.json,
+        is_passed: true,
+        steps: Vec::new(),
+    };
+
+    if files.contains_key("opencollection.yml") {
+        let project = read_project(&files)?;
+        all.run(&project, wanted, None, folder, &arguments.env, None)?;
+    } else if files.contains_key("workspace.yml") {
+        let workspace = read_workspace(&files)?;
+        // Nothing of a workspace is left out quietly, but one broken part doesn't stop the others
+        for (path, problem) in &workspace.problems {
+            all.report(path, problem);
+        }
+        let mut is_found = false;
+        for WorkspaceCollection {
+            path,
+            name,
+            project,
+        } in &workspace.collections
+        {
+            // A path can name one collection, or one suite in it
+            let suite = match wanted.map(|wanted| wanted.strip_prefix(path.as_str())) {
+                None | Some(Some("")) => None,
+                Some(Some(rest)) if rest.starts_with('/') => Some(&rest[1..]),
+                _ => continue,
+            };
+            is_found = true;
+            all.run(
+                project,
+                suite,
+                Some((path, name)),
+                &folder.join(path),
+                &arguments.env,
+                Some(&workspace.environments),
+            )?;
+        }
+        if let (Some(wanted), false) = (wanted, is_found) {
             return Err(format!(
-                "This folder is a workspace. Run one of its collections: {}",
-                paths.join(", ")
+                "There is no collection at {wanted} in this workspace"
             ));
         }
+    } else {
         return Err(format!(
             "{} is not a PingPong project, because it has no opencollection.yml",
             folder.display()
         ));
     }
-    read_project(&files)
+
+    if all.steps.is_empty() && all.is_passed {
+        return Err("There is nothing to run here".into());
+    }
+    if !arguments.json && !all.steps.is_empty() {
+        print(&summary(&all.steps))?;
+    }
+    Ok(all.is_passed)
+}
+
+/// What came out of everything that ran so far
+struct Results {
+    is_json: bool,
+    is_passed: bool,
+    steps: Vec<StepResult>,
+}
+
+impl Results {
+    /// Something that couldn't run at all
+    fn report(&mut self, name: &str, problem: &str) {
+        let _ = writeln!(anstream::stderr(), "{RED}✗{RESET} {name}: {problem}");
+        self.is_passed = false;
+    }
+
+    /// Runs one suite of a project, or all of them, or all requests if there are none. `collection` is its path and
+    /// name in a workspace.
+    fn run(
+        &mut self,
+        project: &Project,
+        suite: Option<&str>,
+        collection: Option<(&str, &str)>,
+        folder: &Path,
+        environment: &Option<String>,
+        workspace: Option<&BTreeMap<String, Environment>>,
+    ) -> Result<()> {
+        let broken = project
+            .problems
+            .keys()
+            .filter(|path| path.ends_with(".suite.yaml"));
+        let every: BTreeSet<&str> = project
+            .suites
+            .keys()
+            .chain(broken)
+            .map(String::as_str)
+            .collect();
+        let suites: Vec<Option<&str>> = match suite {
+            Some(suite) => vec![Some(suite)],
+            None if every.is_empty() => vec![None],
+            None => every.into_iter().map(Some).collect(),
+        };
+        for suite in suites {
+            // Each run starts without cookies
+            let client = client(None, Some(Cookies::default()))?;
+            let options = Options {
+                environment: environment.clone(),
+                workspace,
+                secret: &|name| env::var(secret_variable(name)).ok(),
+                send: &|request| client.send(request),
+                read_file: &|path| read_file(folder, path),
+            };
+            let result = match suite {
+                Some(suite) => run_suite(project, suite, options),
+                None => run_all(project, options),
+            };
+            let result = match result {
+                Ok(result) => result,
+                Err(problem) => {
+                    let parts = [collection.map(|(path, _)| path), suite];
+                    let name = parts.into_iter().flatten().collect::<Vec<_>>().join("/");
+                    self.report(
+                        if name.is_empty() {
+                            "All requests"
+                        } else {
+                            &name
+                        },
+                        &problem,
+                    );
+                    continue;
+                }
+            };
+            if result.steps.is_empty() {
+                if let Some((path, _)) = collection {
+                    let _ = writeln!(
+                        anstream::stderr(),
+                        "{YELLOW}Note:{RESET} There is nothing to run in {path}"
+                    );
+                }
+                continue;
+            }
+            self.is_passed &= result.passed;
+            if self.is_json {
+                let mut line = json!(result);
+                if let Some((path, _)) = collection {
+                    line["collection"] = json!(path);
+                }
+                print(&format!("{line}\n"))?;
+            } else {
+                let name = collection
+                    .map(|(_, name)| name)
+                    .filter(|name| *name != result.suite);
+                print(&describe(&result, name))?;
+            }
+            self.steps.extend(result.steps);
+        }
+        Ok(())
+    }
 }
 
 /// The prefix keeps the project of a stranger from reading other variables, such as the keys of a cloud account
@@ -134,14 +199,17 @@ fn secret_variable(name: &str) -> String {
     format!("PINGPONG_SECRET_{}", name.replace(['-', '.'], "_"))
 }
 
-fn describe(result: &SuiteResult) -> String {
+fn describe(result: &SuiteResult, collection: Option<&str>) -> String {
     let environment = result
         .environment
         .as_ref()
         .map(|name| format!(" {GRAY}({name}){RESET}"))
         .unwrap_or_default();
     let steps: String = result.steps.iter().map(describe_step).collect();
-    format!("\n{}{environment}\n{steps}", result.suite)
+    let collection = collection
+        .map(|name| format!("{name} / "))
+        .unwrap_or_default();
+    format!("\n{collection}{}{environment}\n{steps}", result.suite)
 }
 
 fn describe_step(step: &StepResult) -> String {

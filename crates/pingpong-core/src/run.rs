@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 use std::time::Instant;
 
@@ -17,8 +17,9 @@ use crate::values::{Found, Variable, Variables, parse_json, parse_path, read, re
 pub struct Options<'a> {
     /// File name of the environment. Replaces the suite's own default.
     pub environment: Option<String>,
-    /// The workspace's environment in use. The collection's own variables and environment come before it.
-    pub workspace: Option<&'a Environment>,
+    /// The environments that a workspace shares with its collections. The one with the name above is in use too,
+    /// and the collection's own variables and environment come before it.
+    pub workspace: Option<&'a BTreeMap<String, Environment>>,
     /// Finds the value of a `secret: true` variable by its name
     pub secret: &'a dyn Fn(&str) -> Option<String>,
     /// Makes one network call, and fails when there is no answer
@@ -129,6 +130,7 @@ fn folder_files(path: &str) -> impl Iterator<Item = String> {
 pub struct Run<'a> {
     project: &'a Project,
     environment: Option<&'a Environment>,
+    shared: Option<&'a Environment>,
     options: Options<'a>,
     extracted: HashMap<String, Value>,
 }
@@ -136,24 +138,19 @@ pub struct Run<'a> {
 impl<'a> Run<'a> {
     /// Fails when nothing can run: a missing environment, or a setting that affects every request
     pub fn new(project: &'a Project, options: Options<'a>) -> Result<Self> {
-        let environment = match &options.environment {
-            None => None,
-            Some(name) => {
-                let problem = || {
-                    project
-                        .problems
-                        .get(&format!("environments/{name}.yml"))
-                        .cloned()
-                };
-                let missing =
-                    || problem().unwrap_or_else(|| format!("No environment named {name}"));
-                let environment = project.environments.get(name).ok_or_else(missing)?;
-                check_environment(environment, name)?;
-                Some(environment)
+        let (mut environment, mut shared) = (None, None);
+        if let Some(name) = &options.environment {
+            environment = project.environments.get(name);
+            shared = options.workspace.and_then(|workspace| workspace.get(name));
+            if let Some(problem) = project.problems.get(&format!("environments/{name}.yml")) {
+                return Err(problem.clone());
             }
-        };
-        if let Some(workspace) = options.workspace {
-            check_environment(workspace, "of the workspace")?;
+            if environment.or(shared).is_none() {
+                return Err(format!("No environment named {name}"));
+            }
+            for environment in [environment, shared].into_iter().flatten() {
+                check_environment(environment, name)?;
+            }
         }
         let config = &project.collection.config;
         if config.proxy.as_ref().is_some_and(|proxy| {
@@ -171,6 +168,7 @@ impl<'a> Run<'a> {
         Ok(Run {
             project,
             environment,
+            shared,
             options,
             extracted: HashMap::new(),
         })
@@ -272,9 +270,7 @@ impl<'a> Run<'a> {
         let mut variables = Variables::new();
         let (collection, folders) = outer.split_first().ok_or("A request needs a collection")?;
         let lists = [
-            self.options
-                .workspace
-                .map(|environment| &environment.variables),
+            self.shared.map(|environment| &environment.variables),
             Some(&collection.variables),
         ]
         .into_iter()

@@ -286,7 +286,7 @@ fn what_can_not_run_is_an_error_and_never_a_pass() {
         ),
         ("shop/opencollection.yml", MAIN.1),
     ]);
-    let commands: [(&[&str], &str); 6] = [
+    let commands: [(&[&str], &str); 7] = [
         (&[folder.path(), "-e", "dev"], "PINGPONG_SECRET_key_a"),
         (
             &[folder.path(), "-e", "nobody"],
@@ -298,7 +298,11 @@ fn what_can_not_run_is_an_error_and_never_a_pass() {
         ),
         (&[empty.path()], "nothing to run"),
         (&["not-a-folder"], "not-a-folder"),
-        (&[workspace.path()], "This folder is a workspace"),
+        (&[workspace.path()], "nothing to run"),
+        (
+            &[workspace.path(), "nobody"],
+            "There is no collection at nobody",
+        ),
     ];
     for (arguments, reason) in commands {
         let (code, text) = outcome(&[&["run"], arguments].concat());
@@ -307,4 +311,198 @@ fn what_can_not_run_is_an_error_and_never_a_pass() {
             "{arguments:?}: {code} {text}"
         );
     }
+}
+
+#[test]
+fn a_workspace_runs_all_its_collections_with_their_shared_environments() {
+    let server = Server::start();
+    let get = |url: &str| format!("http: {{ method: GET, url: '{url}' }}");
+    let shared = |who: &str| {
+        format!(
+            "variables: [{{ name: api, value: '{}' }}, {{ name: who, value: {who} }}]",
+            server.url
+        )
+    };
+    let folder = Folder::new(&[
+        (
+            "workspace.yml",
+            "opencollection: 1.0.0\ninfo: { name: Orbit, type: workspace }\ncollections: [{ path: c/two }, { path: c/one, name: One }, { path: c/empty }]",
+        ),
+        ("environments/dev.yml", &shared("shared-dev")),
+        ("environments/staging.yml", &shared("shared-staging")),
+        ("c/one/opencollection.yml", MAIN.1),
+        ("c/one/get.yml", &get("{{api}}/one/{{who}}")),
+        ("c/one/a.suite.yaml", &suite("A", &["get.yml"])),
+        ("c/one/b.suite.yaml", &suite("B", &["get.yml"])),
+        // Its own environment comes before the shared one with the same name
+        (
+            "c/one/environments/dev.yml",
+            "variables: [{ name: who, value: own-dev }]",
+        ),
+        (
+            "c/two/opencollection.yml",
+            "opencollection: 1.0.0\ninfo: { name: Two }",
+        ),
+        ("c/two/get.yml", &get("{{api}}/two/{{who}}")),
+        ("c/empty/opencollection.yml", "opencollection: 1.0.0"),
+        ("c/not-listed/opencollection.yml", MAIN.1),
+        ("c/not-listed/get.yml", &get("{{api}}/not-listed")),
+    ]);
+    let run = |more: &[&str]| {
+        let (code, text) = outcome(&[&["run", folder.path()], more].concat());
+        let paths: Vec<String> = server
+            .received()
+            .iter()
+            .map(|request| request.split(' ').nth(1).unwrap().into())
+            .collect();
+        (code, text, paths)
+    };
+    let (code, text, paths) = run(&["-e", "staging"]);
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(
+        paths,
+        [
+            "/two/shared-staging",
+            "/one/shared-staging",
+            "/one/shared-staging"
+        ]
+    );
+    for line in [
+        "\nTwo (staging)",
+        "\nShop / A (staging)",
+        "\nShop / B (staging)",
+        "3 requests: 3 passed",
+        "nothing to run in c/empty",
+    ] {
+        assert!(text.contains(line), "{line} is not in {text}");
+    }
+    assert_eq!(
+        run(&["-e", "dev"]).2,
+        ["/two/shared-dev", "/one/own-dev", "/one/own-dev"]
+    );
+    // The suites name dev, and the collection without a suite has no environment
+    let (code, text, paths) = run(&[]);
+    assert!(
+        code == 1 && text.contains("Unknown variable {{api}}"),
+        "{text}"
+    );
+    assert_eq!(paths, ["/one/own-dev", "/one/own-dev"]);
+
+    assert_eq!(run(&["c/one/", "-e", "staging"]).2.len(), 2);
+    assert_eq!(run(&["./c/one/b.suite.yaml"]).2, ["/one/own-dev"]);
+    for (wanted, reason) in [
+        ("c/on", "no collection at c/on"),
+        (
+            "c/one/nobody.suite.yaml",
+            "c/one/nobody.suite.yaml: No suite",
+        ),
+        ("c/not-listed", "no collection"),
+    ] {
+        let (code, text, paths) = run(&[wanted]);
+        assert!(
+            code == 1 && text.contains(reason) && paths.is_empty(),
+            "{wanted}: {text}"
+        );
+    }
+    let (code, text, paths) = run(&["-e", "nobody"]);
+    assert!(
+        code == 1 && text.contains("c/two: No environment named nobody") && paths.is_empty(),
+        "{text}"
+    );
+
+    let output = pingpong(&["run", folder.path(), "--json", "-e", "dev"]);
+    let lines: Vec<serde_json::Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let names: Vec<_> = lines
+        .iter()
+        .map(|line| {
+            (
+                line["collection"].as_str().unwrap(),
+                line["suite"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(names, [("c/two", "Two"), ("c/one", "A"), ("c/one", "B")]);
+    server.received();
+
+    // What is broken is an error, and the others still run
+    fs::write(folder.0.join("workspace.yml"), "opencollection: 1.0.0\ninfo: { name: Orbit, type: workspace }\ncollections: [{ path: c/gone }, { path: ../out }, { path: c/one }]").unwrap();
+    let (code, text, paths) = run(&[]);
+    assert!(
+        code == 1
+            && text.contains("c/gone: opencollection.yml is missing")
+            && text.contains("../out: Not a folder inside"),
+        "{text}"
+    );
+    assert_eq!(paths.len(), 2);
+}
+
+/// Other programs read this. A new field is fine, but a changed one breaks them.
+#[test]
+fn the_json_output_keeps_its_shape() {
+    let server = Server::start();
+    let wrong = "http: { method: GET, url: '{{api}}/users/7' }\nruntime: { assertions: [{ expression: res.body.id, operator: eq, value: '8' }, { expression: res.body.name, operator: isString }] }";
+    let missing = "http: { method: GET, url: '{{api}}/' }\nruntime: { actions: [{ type: set-variable, phase: after-response, selector: { expression: res.body.no, method: jsonq }, variable: { name: a, scope: runtime } }] }";
+    let all = |name: &str, more: &str, requests: &[&str]| {
+        suite(name, requests).replace("environment: dev", &format!("environment: dev\n{more}"))
+    };
+    let folder = Folder::new(&[
+        MAIN,
+        ("environments/dev.yml", &environment(&server)),
+        ("login.yml", LOGIN),
+        ("wrong.yml", wrong),
+        ("missing.yml", missing),
+        ("unknown.yml", "http: { method: GET, url: '{{nobody}}' }"),
+        (
+            "a.suite.yaml",
+            &all(
+                "Go on",
+                "onFailure: continue",
+                &["login.yml", "wrong.yml", "missing.yml", "unknown.yml"],
+            ),
+        ),
+        (
+            "b.suite.yaml",
+            &all("Stop", "", &["wrong.yml", "login.yml"]),
+        ),
+    ]);
+    let output = pingpong(&["run", folder.path(), "--json"]);
+    assert_eq!(output.status.code(), Some(1));
+    let mut lines: Vec<serde_json::Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    for step in lines
+        .iter_mut()
+        .flat_map(|line| line["steps"].as_array_mut().unwrap())
+    {
+        if let Some(time) = step.get_mut("responseTime") {
+            assert!(time.is_u64(), "{time}");
+            *time = 0.into();
+        }
+    }
+    let failed = serde_json::json!({
+        "request": "wrong.yml", "outcome": "failed", "status": 200, "responseTime": 0, "extracted": [],
+        "assertions": [
+            { "expression": "res.body.id", "operator": "eq", "value": "8", "passed": false },
+            { "expression": "res.body.name", "operator": "isString", "passed": true },
+        ],
+    });
+    assert_eq!(
+        lines,
+        [
+            serde_json::json!({ "suite": "Go on", "environment": "dev", "passed": false, "steps": [
+            { "request": "login.yml", "outcome": "passed", "status": 200, "responseTime": 0, "extracted": ["token"],
+              "assertions": [{ "expression": "res.status", "operator": "eq", "value": "200", "passed": true }] },
+            failed,
+            { "request": "missing.yml", "outcome": "error", "error": "res.body.no is missing from the response (status 200)", "status": 200, "responseTime": 0, "assertions": [] },
+            { "request": "unknown.yml", "outcome": "error", "error": "Unknown variable {{nobody}}" },
+        ] }),
+            serde_json::json!({ "suite": "Stop", "environment": "dev", "passed": false, "steps": [failed, { "request": "login.yml", "outcome": "skipped" }] }),
+        ]
+    );
 }
