@@ -13,6 +13,7 @@ mod load;
 mod run;
 mod send;
 mod store;
+mod waiting;
 
 use std::io::{Write, stdin};
 use std::process::ExitCode;

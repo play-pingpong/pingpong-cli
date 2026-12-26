@@ -2,6 +2,10 @@
 
 This file lists what changes for the people who use PingPong CLI. The versions follow [Semantic Versioning](https://semver.org): your scripts and pipelines keep working until the first number changes. That includes the exit codes and the output of `pingpong run --json`.
 
+## 1.1.0 (not released yet)
+
+- While you wait for an answer, the terminal shows that something is happening and for how long. In a project, it also says which request is on its way. Pipes, CI and `pingpong curl -s` don't get it.
+
 ## 1.0.0 (2026-12-26)
 
 The first release.

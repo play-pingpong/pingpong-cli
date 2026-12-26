@@ -18,6 +18,7 @@ use crate::send::{
     Extract, describe, fill, parse_extracts, parse_header, print_body, print_checks,
     print_extracts, read_data, send_one,
 };
+use crate::waiting::wait;
 use crate::{GRAY, RESET, YELLOW, client, confirm, print, store};
 
 #[derive(Subcommand)]
@@ -490,7 +491,7 @@ fn send_saved(
         checks,
         extracts,
     } = prepare(request, base_url, variables, timeout)?;
-    let (answer, milliseconds) = send_one(client, &outgoing)?;
+    let (answer, milliseconds) = wait(&|| "Sending".into(), || send_one(client, &outgoing))?;
     let _ = anstream::stderr().write_all(describe(&answer, milliseconds, with_headers).as_bytes());
     print_body(&answer)?;
     if !stdout().is_terminal() {
