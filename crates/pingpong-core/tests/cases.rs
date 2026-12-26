@@ -8,7 +8,7 @@ use pingpong_core::*;
 use serde_json::{Map, Value, json};
 
 fn cases() -> PathBuf {
-    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../pingpong-js/format/cases");
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../format/cases");
     assert!(
         folder.is_dir(),
         "The cases are missing. Get them with: git submodule update --init"

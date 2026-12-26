@@ -1,8 +1,8 @@
 <a href="https://www.playpingpong.app/"><img src="https://www.playpingpong.app/logo.png" alt="PingPong" width="96" height="96"></a>
 
-# PingPong for Rust
+# PingPong CLI
 
-The PingPong command line program. It sends requests and runs [PingPong projects](https://github.com/play-pingpong/pingpong-js/tree/trunk/format) in a terminal or in CI: the same folders that the web app imports and exports.
+The PingPong command line program, in Rust. It sends requests and runs [PingPong projects](https://github.com/play-pingpong/pingpong-format) in a terminal or in CI: the same folders that the web app imports and exports.
 
 It will replace the Node CLI, [`@pingpong-js/cli`](https://github.com/play-pingpong/pingpong-js/tree/trunk/packages/cli). Until then that one is the released version, and this one has to be built from source.
 
@@ -11,8 +11,8 @@ It will replace the Node CLI, [`@pingpong-js/cli`](https://github.com/play-pingp
 Needs [Rust](https://www.rust-lang.org/tools/install) 1.89 or newer.
 
 ```bash
-git clone --recurse-submodules https://github.com/play-pingpong/pingpong-rust.git
-cd pingpong-rust
+git clone --recurse-submodules https://github.com/play-pingpong/pingpong-cli.git
+cd pingpong-cli
 cargo install --path crates/pingpong-cli
 ```
 
@@ -57,7 +57,7 @@ pingpong send GET https://api.lemock.dev/users/1 -a "status == 200" "time < 2000
 | `header.content-type` | A header, with the value in quotes: `header.content-type contains "json"` |
 | `body.user.name`, `body.items[0].id`, `body.items.length` | A value in a JSON answer |
 
-Besides the comparisons, headers and values also have `contains`, `startsWith`, `endsWith` and `exists`. These are the checks of the Node CLI. Projects have [their own](https://github.com/play-pingpong/pingpong-js/tree/trunk/format#assertions), which are stricter: there, the text `"7"` isn't equal to the number 7.
+Besides the comparisons, headers and values also have `contains`, `startsWith`, `endsWith` and `exists`. These are the checks of the Node CLI. Projects have [their own](https://github.com/play-pingpong/pingpong-format#assertions), which are stricter: there, the text `"7"` isn't equal to the number 7.
 
 ### Environments
 
@@ -138,7 +138,7 @@ Smoke (dev)
 |---|---|
 | `crates/pingpong-core` | The library: reads projects, builds and sends requests, runs suites |
 | `crates/pingpong-cli` | The program: reads the command and prints the result |
-| `pingpong-js` | A submodule at a fixed commit, for the test cases in `format/cases` |
+| `format` | [pingpong-format](https://github.com/play-pingpong/pingpong-format) as a submodule at a fixed commit, for its test cases |
 
 ```bash
 git submodule update --init     # once, if you cloned without --recurse-submodules
@@ -149,14 +149,4 @@ cargo clippy --all-targets
 
 `cargo test` runs every case of the format, and the built program against a local server.
 
-## All PingPong repositories
-
-| Repository | What is in it | State |
-|---|---|---|
-| [pingpong-js](https://github.com/play-pingpong/pingpong-js) | Browser extension, web app, `core`, `fetch`, Node CLI, plugins and website | In use |
-| [pingpong-format](https://github.com/play-pingpong/pingpong-format) | The project format: its description, schema and test cases | Reserved |
-| **pingpong-rust** | Engine and command line program in Rust, possibly a desktop app later | In development |
-| [pingpong-python](https://github.com/play-pingpong/pingpong-python) | Library and runner for Python | Reserved |
-| [pingpong-go](https://github.com/play-pingpong/pingpong-go) | Library and runner for Go | Reserved |
-
-Clients share no code. They read and write the same project files and pass the same test cases, so a collection made with one works in all of them.
+Clients share no code. They read and write the same project files and pass the same test cases, so a collection made with one works in all of them. The other repositories are on the [page of PingPong](https://github.com/play-pingpong).
