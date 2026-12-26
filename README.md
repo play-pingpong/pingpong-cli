@@ -34,12 +34,13 @@ pingpong send POST https://api.lemock.dev/users -H "X-Key: abc" -d '{"name":"Ann
 | `-p`, `--pick <path>` | Prints only a part of a JSON answer, such as `$.user.name`. Text is printed without quotes, for use in scripts. |
 | `-e`, `--extract name=$.path` | Keeps one or more values of a JSON answer in the [environment](#environments) in use, for the next command |
 | `-c`, `--concurrent <count>` | Sends the request this many times at once and prints how long the answers took |
-| `-t`, `--timeout <ms>` | How long to wait for the answer. The default is 30000, and 0 waits forever. |
+| `-t`, `--timeout <ms>` | How long to wait for the answer, instead of the [setting](#settings) `defaultTimeout`. 0 waits forever. |
 | `-x`, `--proxy <url>` | Sends it through a proxy, such as `http://name:password@localhost:8080`. Without it, environment variables such as `HTTPS_PROXY` and `NO_PROXY` count. |
 | `--no-redirect` | Shows a redirect instead of following it |
 | `--no-body` | Doesn't print the body |
 | `--show-headers` | Also prints the headers of the answer |
-| `--no-save` | Doesn't keep the values of `--extract` |
+| `--no-cookies` | Sends no [cookies](#cookies-and-history) and keeps none |
+| `--no-save` | Doesn't keep the request in the [history](#cookies-and-history), nor the values of `--extract` |
 
 `-H`, `-f`, `-a` and `-e` take everything up to the next option, so write the method and the url first.
 
@@ -83,8 +84,36 @@ pingpong send GET "{{api}}/customers/{{customer}}"
 
 - `{{name}}` and `${name}` are filled in, and an unknown name is an error. `$name` is filled in too, but stays as it is when there is no such variable, because it is often just text, as in GraphQL.
 - In a shell, write texts with `$` in single quotes. Otherwise the shell fills them in first.
-- They are saved in `~/.config/pingpong/environments.json`, the same file that the Node CLI uses. It isn't encrypted. This program saves it so that only you can read it, but versions of the Node CLI before 2.0.1 make it readable for every account on the computer again.
+- They are saved on [this computer](#what-is-saved), not in a project.
 - A [project](#run-a-project) doesn't use them. It has its own in its folder.
+
+### Cookies and history
+
+`send` keeps the cookies of a server and sends them with the next command. A `Cookie` header that you write yourself is sent instead of them. It also keeps every request that got an answer, with the answer. With `-c`, it sends the cookies but keeps nothing.
+
+| Command | What it does |
+|---|---|
+| `cookies` | Lists the cookies |
+| `cookies:clear [domain]` | Deletes the cookies of a domain, or all of them after asking |
+| `cookies:export <file>`, `cookies:import <file>` | Writes them to a file, or replaces them with the ones in a file |
+| `history` | Shows the last 20 requests, newest first |
+| `history --clear` | Deletes the history, after asking |
+| `history --export <file>`, `history --import <file>` | Writes it to a file, or replaces it with the one in a file |
+
+### Settings
+
+`config` prints all settings, `config --get <key>` prints one, and `config --set <key>=<value>` changes one.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `defaultTimeout` | 30000 | Milliseconds that `send` waits for an answer |
+| `maxHistoryItems` | 100 | How many requests the history keeps |
+| `autoSaveHistory` | true | Whether `send` adds to the history |
+| `theme` | dark | Has no effect. The Node CLI has it too. |
+
+### What is saved
+
+Environments, cookies, history and settings are files in `~/.config/pingpong`, the same ones that the Node CLI uses. Only you can read them, but they aren't encrypted, and the history has headers and bodies as they were sent, with tokens and passwords. Use `--no-save` for requests that shouldn't be written down. Files that you export get the usual permissions of new files, so others on the computer may be able to read them.
 
 ## Run a project
 
@@ -127,7 +156,7 @@ Smoke (dev)
 
 ## Not supported yet
 
-- These commands of the Node CLI: `cookies`, `history`, `config`, `collection`, `load` and `request`. `send` doesn't keep cookies or a history yet, so it has no `--no-cookies`. They come next, in this order.
+- These commands of the Node CLI: `collection`, `load` and `request`. They come next, in this order.
 - OAuth 2.0. A request that uses it is an error.
 - Whole workspaces. Run one of the collections in it. An export of that collection from the web app can include the shared environments it uses.
 - Servers with a certificate that only your company trusts

@@ -7,15 +7,16 @@ use std::time::Instant;
 
 use clap::Args;
 use pingpong_core::{
-    Incoming, Outgoing, Part, Payload, Result, clean_method, clean_url, parse_json,
+    Client, Cookies, Incoming, Outgoing, Part, Payload, Result, clean_method, clean_url, parse_json,
 };
 use serde::de::IgnoredAny;
 use serde_json::Value;
 
 use crate::checks::check;
+use crate::config::Settings;
 use crate::env::{Environments, as_text};
 use crate::json_path::extract;
-use crate::{GRAY, GREEN, RED, RESET, YELLOW, client, print, shorten};
+use crate::{GRAY, GREEN, RED, RESET, YELLOW, client, color_of, cookies, history, print, shorten};
 
 #[derive(Args)]
 pub struct Arguments {
@@ -31,9 +32,9 @@ pub struct Arguments {
     /// Files to upload in a form, such as photo=@cat.jpg
     #[arg(short, long = "file", value_name = "NAME=@PATH", num_args = 1.., conflicts_with = "data")]
     files: Vec<String>,
-    /// Milliseconds to wait for the answer. 0 waits forever.
-    #[arg(short, long, default_value_t = 30000)]
-    timeout: u64,
+    /// Milliseconds to wait for the answer, instead of the setting defaultTimeout. 0 waits forever.
+    #[arg(short, long)]
+    timeout: Option<u64>,
     /// Send it through a proxy, such as http://localhost:8080
     #[arg(short = 'x', long)]
     proxy: Option<String>,
@@ -58,7 +59,10 @@ pub struct Arguments {
     /// Also print the headers of the answer
     #[arg(long)]
     show_headers: bool,
-    /// Don't keep the values of --extract
+    /// Send no cookies, and keep none
+    #[arg(long)]
+    no_cookies: bool,
+    /// Don't keep the request in the history, nor the values of --extract
     #[arg(long)]
     no_save: bool,
 }
@@ -66,19 +70,46 @@ pub struct Arguments {
 /// Any answer is a success, also a 404, unless a check fails. The answer goes to stdout and everything about it
 /// to stderr, so that another program can read it.
 pub fn send(arguments: Arguments) -> Result<bool> {
+    let settings = Settings::load()?;
     let mut environments = Environments::load()?;
     let extracts = arguments
         .extract
         .iter()
         .map(|text| parse_extract(text))
         .collect::<Result<Vec<_>>>()?;
-    let request = build(&arguments, &environments)?;
+    let request = build(&arguments, &settings, &environments)?;
+    let cookies = if arguments.no_cookies {
+        None
+    } else {
+        Some(cookies::load()?)
+    };
     if arguments.concurrent > 1 {
-        return send_many(&arguments, &request);
+        return send_many(&arguments, &request, &cookies);
     }
-    let (answer, milliseconds) = send_one(&arguments, &request)?;
+    let client = client(arguments.proxy.as_deref(), cookies.clone())?;
+    let (answer, milliseconds) = send_one(&client, &request)?;
     let _ = anstream::stderr()
         .write_all(describe(&answer, milliseconds, arguments.show_headers).as_bytes());
+
+    // The request worked, so a full disk or a missing home folder is only worth a note
+    let mut kept = vec![
+        client
+            .cookies()
+            .filter(|now| cookies.as_ref() != Some(now))
+            .map_or(Ok(()), cookies::save),
+    ];
+    if !arguments.no_save {
+        kept.push(history::add(
+            &settings,
+            &request,
+            &arguments.files,
+            &answer,
+            milliseconds,
+        ));
+    }
+    for problem in kept.into_iter().filter_map(Result::err) {
+        let _ = writeln!(anstream::stderr(), "{YELLOW}Note:{RESET} {problem}");
+    }
 
     // The checks still say what was wrong with an answer that doesn't have the part
     let picked = match &arguments.pick {
@@ -155,7 +186,11 @@ fn keep(
     Ok(is_complete)
 }
 
-fn build(arguments: &Arguments, environments: &Environments) -> Result<Outgoing> {
+fn build(
+    arguments: &Arguments,
+    settings: &Settings,
+    environments: &Environments,
+) -> Result<Outgoing> {
     let mut headers = BTreeMap::new();
     let mut body = None;
     if let Some(data) = &arguments.data {
@@ -195,7 +230,7 @@ fn build(arguments: &Arguments, environments: &Environments) -> Result<Outgoing>
         url: clean_url(&environments.fill(&arguments.url)?)?,
         headers,
         body,
-        timeout: arguments.timeout,
+        timeout: arguments.timeout.unwrap_or(settings.default_timeout),
         follow_redirects: !arguments.no_redirect,
         max_redirects: 5,
     })
@@ -245,19 +280,14 @@ fn read_part(file: &str) -> Result<Part> {
 }
 
 /// Gives the answer with the milliseconds it took
-fn send_one(arguments: &Arguments, request: &Outgoing) -> Result<(Incoming, u64)> {
-    let client = client(arguments.proxy.as_deref())?;
+fn send_one(client: &Client, request: &Outgoing) -> Result<(Incoming, u64)> {
     let start = Instant::now();
     let answer = client.send(request)?;
     Ok((answer, start.elapsed().as_millis() as u64))
 }
 
 fn describe(answer: &Incoming, milliseconds: u64, with_headers: bool) -> String {
-    let color = match answer.status {
-        200..300 => GREEN,
-        400.. => RED,
-        _ => YELLOW,
-    };
+    let color = color_of(answer.status.into());
     let (status, status_text, size) = (answer.status, &answer.status_text, answer.body.len());
     let mut about = format!(
         "{color}{status} {status_text}{RESET} {GRAY}{milliseconds} ms, {size} bytes{RESET}\n"
@@ -302,9 +332,16 @@ fn pick(answer: &Incoming, path: &str) -> Result<()> {
     }
 }
 
-fn send_many(arguments: &Arguments, request: &Outgoing) -> Result<bool> {
+fn send_many(arguments: &Arguments, request: &Outgoing, cookies: &Option<Cookies>) -> Result<bool> {
     let results: Vec<Result<(Incoming, u64)>> = thread::scope(|scope| {
-        let start = |_| thread::Builder::new().spawn_scoped(scope, || send_one(arguments, request));
+        // Each has its own connection and the same cookies
+        let send = || {
+            send_one(
+                &client(arguments.proxy.as_deref(), cookies.clone())?,
+                request,
+            )
+        };
+        let start = |_| thread::Builder::new().spawn_scoped(scope, send);
         let started: Vec<_> = (0..arguments.concurrent).map(start).collect();
         let finish = |thread: std::io::Result<thread::ScopedJoinHandle<_>>| match thread {
             Ok(thread) => thread

@@ -173,3 +173,61 @@ fn a_key_with_nothing_after_it_is_the_same_as_no_key() {
     ]);
     assert!(run(&project, None, 200, "").0.passed);
 }
+
+#[test]
+fn cookies_go_only_where_a_browser_sends_them() {
+    let url = |text: &str| text.parse::<url::Url>().unwrap();
+    let mut cookies = Cookies::default();
+    let from = url("https://shop.example.com/a/b");
+    for header in [
+        "own=1",
+        "all=2; Domain=.Example.com; Path=/",
+        "root=3; Path=/; Secure",
+        "deep=x=y; Path=/a/deep; HttpOnly; SameSite=Lax",
+        "gone=5; Max-Age=0",
+        "old=6; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+        "never=7; Path=/n; Max-Age=99999999999999999",
+        // Not theirs to set
+        "evil=8; Domain=other.com",
+        "evil=9; Domain=ample.com",
+        "evil=10; Domain=com",
+        "nonsense",
+        "=x",
+    ] {
+        cookies.store(header, &from);
+    }
+    for (to, expected) in [
+        ("https://shop.example.com/a/c", Some("own=1; all=2; root=3")),
+        (
+            "https://shop.example.com/a/deep/x",
+            Some("deep=x=y; own=1; all=2; root=3"),
+        ),
+        ("https://shop.example.com/ab", Some("all=2; root=3")),
+        ("http://shop.example.com/a", Some("own=1; all=2")),
+        ("https://shop.example.com/n", Some("never=7; all=2; root=3")),
+        ("https://example.com/", Some("all=2")),
+        ("https://other.example.com/a", Some("all=2")),
+        ("https://evilexample.com/", None),
+        ("https://example.com.evil.com/", None),
+    ] {
+        assert_eq!(cookies.header(&url(to)).as_deref(), expected, "{to}");
+    }
+    cookies.store("own=; Max-Age=-1", &from);
+    cookies.store("all=new; Domain=example.com; Path=/", &from);
+    assert_eq!(
+        cookies
+            .header(&url("https://shop.example.com/a"))
+            .as_deref(),
+        Some("all=new; root=3")
+    );
+
+    let mut local = Cookies::default();
+    local.store("a=1; Domain=127.0.0.1", &url("http://127.0.0.1:8080/x/y"));
+    local.store("b=2; Domain=0.0.1", &url("http://127.0.0.1/"));
+    assert_eq!(
+        local.header(&url("http://127.0.0.1:9/x")).as_deref(),
+        Some("a=1")
+    );
+    let saved = serde_json::json!({ "127.0.0.1": [{ "name": "a", "value": "1", "domain": "127.0.0.1", "path": "/x" }] });
+    assert_eq!(serde_json::to_value(&local).unwrap(), saved);
+}

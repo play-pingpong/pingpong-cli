@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use clap::Args;
 use pingpong_core::{
-    Options, Outcome, Project, Result, StepResult, SuiteResult, read_file, read_folder,
+    Cookies, Options, Outcome, Project, Result, StepResult, SuiteResult, read_file, read_folder,
     read_project, read_workspace, run_all, run_suite,
 };
 use serde_json::Value;
@@ -55,7 +55,7 @@ pub fn run(arguments: Arguments) -> Result<bool> {
 
     let start = |run: &dyn Fn(Options) -> Result<SuiteResult>| {
         // Each run starts without cookies
-        let client = client(None)?;
+        let client = client(None, Some(Cookies::default()))?;
         run(Options {
             environment: arguments.env.clone(),
             workspace: None,

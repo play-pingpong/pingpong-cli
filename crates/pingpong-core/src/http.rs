@@ -1,4 +1,5 @@
 use std::hash::{BuildHasher, Hasher, RandomState};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use ureq::http::Request;
@@ -6,6 +7,7 @@ use ureq::{Agent, Proxy};
 use url::Url;
 
 use crate::Result;
+use crate::cookies::Cookies;
 use crate::request::{Outgoing, Part, Payload};
 
 pub struct Incoming {
@@ -26,12 +28,15 @@ impl Incoming {
 
 /// Makes the network calls of one run, and keeps its cookies between them
 // shortcut: trusts the public certificate authorities only, as the Node CLI did; use ureq's `platform-verifier` when someone tests a server with a certificate of their company
-pub struct Client(Agent);
+pub struct Client {
+    agent: Agent,
+    cookies: Option<Mutex<Cookies>>,
+}
 
 impl Client {
     /// `user_agent` is sent unless the request has its own. Without a `proxy`, the usual environment variables
-    /// such as `HTTPS_PROXY` and `NO_PROXY` count.
-    pub fn new(user_agent: &str, proxy: Option<&str>) -> Result<Self> {
+    /// such as `HTTPS_PROXY` and `NO_PROXY` count. Without `cookies`, none are sent or kept.
+    pub fn new(user_agent: &str, proxy: Option<&str>, cookies: Option<Cookies>) -> Result<Self> {
         let mut config = Agent::config_builder()
             .user_agent(user_agent)
             .http_status_as_error(false)
@@ -48,7 +53,15 @@ impl Client {
                 proxy.ok_or("The proxy must be a url like http://host:8080")?,
             ));
         }
-        Ok(Client(config.build().new_agent()))
+        Ok(Client {
+            agent: config.build().new_agent(),
+            cookies: cookies.map(Mutex::new),
+        })
+    }
+
+    /// The cookies it has now
+    pub fn cookies(&self) -> Option<Cookies> {
+        self.cookies.as_ref().map(|cookies| lock(cookies).clone())
     }
 
     /// Fails only when there is no answer. A 404 is one.
@@ -80,6 +93,14 @@ impl Client {
             for (name, value) in &headers {
                 call = call.header(name, value.as_bytes());
             }
+            // One that the request has itself is what the person wants to send
+            let cookies = self
+                .cookies
+                .as_ref()
+                .filter(|_| !headers.contains_key("cookie"));
+            if let Some(cookies) = cookies.and_then(|cookies| lock(cookies).header(&url)) {
+                call = call.header("cookie", cookies.as_bytes());
+            }
             let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
             let explain = |error| match error {
                 ureq::Error::Timeout(_) => format!("No answer within {} ms", request.timeout),
@@ -93,6 +114,12 @@ impl Client {
                 None => self.run(call.body(()), left),
             };
             let mut answer = answer.map_err(explain)?;
+
+            if let Some(cookies) = &self.cookies {
+                for header in answer.headers().get_all("set-cookie") {
+                    lock(cookies).store(&String::from_utf8_lossy(header.as_bytes()), &url);
+                }
+            }
 
             let status = answer.status();
             let location = answer
@@ -158,13 +185,18 @@ impl Client {
         request: ureq::http::Result<Request<B>>,
         timeout: Option<Duration>,
     ) -> std::result::Result<ureq::http::Response<ureq::Body>, ureq::Error> {
-        self.0.run(
-            self.0
+        self.agent.run(
+            self.agent
                 .configure_request(request?)
                 .timeout_global(timeout)
                 .build(),
         )
     }
+}
+
+/// A crash in another thread can't leave the cookies half changed
+fn lock(cookies: &Mutex<Cookies>) -> MutexGuard<'_, Cookies> {
+    cookies.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The standard library has no random numbers, but it does seed its hash maps with them
