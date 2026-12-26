@@ -1,0 +1,52 @@
+crates/pingpong-cli/src/store.rs
+  s_5183fe015b864a::t_ee8d46e5e94c9c 38-40
+  s_5183fe015b864a::t_f2b4730f83d4a6 30-36,41,45-59
+  s_5183fe015b864a::t_0d94f91dde43f1 60
+crates/pingpong-cli/Cargo.toml
+  s_5183fe015b864a::t_f2b4730f83d4a6 22
+crates/pingpong-cli/src/run.rs
+  s_5183fe015b864a::t_f2b4730f83d4a6 7
+  s_5183fe015b864a::t_bf26c9a3ba5752 58
+crates/pingpong-cli/src/cookies.rs
+  s_5183fe015b864a::t_f2b4730f83d4a6 1-108
+crates/pingpong-cli/src/send.rs
+  s_5183fe015b864a::t_f2b4730f83d4a6 10,16,19,35-37,62-65,73,80-85,87,89-90,94-113,189-193,233,283,290,335,337-344
+crates/pingpong-cli/src/config.rs
+  s_5183fe015b864a::t_f2b4730f83d4a6 1-80
+crates/pingpong-cli/src/main.rs
+  s_5183fe015b864a::t_f2b4730f83d4a6 4-5,7,17,36-42,51-53,65-78
+crates/pingpong-cli/src/history.rs
+  s_5183fe015b864a::t_f2b4730f83d4a6 1-142
+README.md
+  s_5183fe015b864a::t_770c8407f7468d 37,42-43,87,90-117,159
+crates/pingpong-cli/tests/saved.rs
+  s_5183fe015b864a::t_e901139d7f02a0 1-264
+Cargo.lock
+  s_5183fe015b864a::t_0542a1da1330f3 224-226,562-570,599,607,613,898,900
+crates/pingpong-core/Cargo.toml
+  s_5183fe015b864a::t_80e74fe6af7014 13,19-23
+crates/pingpong-core/src/cookies.rs
+  s_5183fe015b864a::t_1968d2465a1b45 1-144
+crates/pingpong-core/src/http.rs
+  s_5183fe015b864a::t_71b2ccb21f2899 2,10,31-34,38-39,56-64,96-103,118-123,188-189,197-201
+crates/pingpong-core/src/lib.rs
+  s_5183fe015b864a::t_6bc4a5238ebe0c 7,19
+crates/pingpong-core/tests/runs.rs
+  s_5183fe015b864a::t_575bf11cab5bce 176-233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e3238e1cdcf6f36a61694ff1d22592de480fdc93",
+  "prompts": {},
+  "sessions": {
+    "s_5183fe015b864a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c0bbf29-8d34-48de-8d1f-e9d14bab5725",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
