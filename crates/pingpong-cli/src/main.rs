@@ -4,6 +4,7 @@ mod checks;
 mod collection;
 mod config;
 mod cookies;
+mod curl;
 mod env;
 mod history;
 mod interactive;
@@ -32,6 +33,8 @@ struct Cli {
 enum Command {
     /// Send one request and print the answer
     Send(send::Arguments),
+    /// Run a curl command as it is, such as one from the documentation of an API
+    Curl(curl::Arguments),
     /// Ask for the parts of a request one by one, and send it
     #[command(visible_alias = "i")]
     Request,
@@ -56,6 +59,7 @@ enum Command {
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Send(arguments) => send::send(arguments),
+        Command::Curl(arguments) => curl::run(arguments),
         Command::Request => interactive::ask().and_then(send::send),
         Command::Load(arguments) => load::run(arguments),
         Command::Run(arguments) => run::run(arguments),
@@ -75,12 +79,10 @@ fn main() -> ExitCode {
     }
 }
 
+const USER_AGENT: &str = concat!("pingpong/", env!("CARGO_PKG_VERSION"));
+
 fn client(proxy: Option<&str>, cookies: Option<Cookies>) -> Result<Client> {
-    Client::new(
-        concat!("pingpong/", env!("CARGO_PKG_VERSION")),
-        proxy,
-        cookies,
-    )
+    Client::new(USER_AGENT, proxy, cookies, false)
 }
 
 fn color_of(status: u64) -> &'static str {

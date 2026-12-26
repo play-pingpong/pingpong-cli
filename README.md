@@ -54,9 +54,15 @@ pingpong run my-api
 pingpong send GET https://api.lemock.dev/users/1 --assert "status == 200" "body.id == 1"
 ```
 
+**Or paste a curl command.** Most documentation shows its examples for curl. Put `pingpong` in front of one, and it runs as it is:
+
+```bash
+pingpong curl -X POST https://api.example.com/users -H "Accept: application/json" -d "name=Ann"
+```
+
 ## Contents
 
-[Running a project](#running-a-project) · [Sending a request](#sending-a-request) · [Checks](#checks) · [Environments](#environments) · [Cookies and history](#cookies-and-history) · [Collections](#collections) · [Load tests](#load-tests) · [Settings](#settings) · [Stored data](#stored-data) · [Exit codes](#exit-codes) · [Limitations](#limitations)
+[Running a project](#running-a-project) · [Sending a request](#sending-a-request) · [Using curl commands](#using-curl-commands) · [Checks](#checks) · [Environments](#environments) · [Cookies and history](#cookies-and-history) · [Collections](#collections) · [Load tests](#load-tests) · [Settings](#settings) · [Stored data](#stored-data) · [Exit codes](#exit-codes) · [Limitations](#limitations)
 
 ## Running a project
 
@@ -182,6 +188,31 @@ pingpong request
 ```
 
 It asks for the method, the url, the headers and the body one after another. If something can't be right, such as a header without a colon, it says why and asks again. Then it sends the request in the same way as `send`, with your variables and cookies, and adds it to the history.
+
+## Using curl commands
+
+You don't have to translate the examples in the documentation of an API. Copy the whole curl command, type `pingpong` and a space, and paste it:
+
+```bash
+pingpong curl https://api.lemock.dev/users/1
+```
+
+This also works for commands over several lines, and for the ones that a browser copies with **Copy as cURL**.
+
+The request is the one that curl would send. For example, `-d` sends a form unless a header says something else, and a redirect is only followed with `-L`. In a terminal, a JSON answer is shown in a readable way, and the request is added to your [history](#cookies-and-history). Your saved cookies and environments aren't used, because the command should do the same for everybody.
+
+These options work:
+
+| What for | Options |
+|---|---|
+| Request | `-X`, `-H`, `-A`, `-e`, `-b "name=value"`, `-u name:password`, `--oauth2-bearer`, `--url` |
+| Data | `-d`, `--data-raw`, `--data-binary`, `--data-urlencode`, `--json`, `-G`, `-F`, `--form-string`, `-T` |
+| Connection | `-L`, `--max-redirs`, `-m`, `-x`, `-k`, `--compressed` |
+| Output | `-i`, `-I`, `-o`, `-O`, `-s`, `-v`, `-f`, `--fail-with-body` |
+
+A few others, such as `-S`, `--http2` or `--retry`, are accepted and have no effect. If a command has an option that isn't supported, `pingpong` names it and sends nothing. The same happens when the url still has a placeholder such as `{id}` in it.
+
+With `-k`, any certificate is accepted, as in curl. Only use it for servers that are yours.
 
 ## Checks
 

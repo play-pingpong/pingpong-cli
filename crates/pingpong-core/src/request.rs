@@ -29,6 +29,8 @@ pub struct Outgoing {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Payload {
     Text(String),
+    /// What isn't text, such as an image
+    Bytes(Vec<u8>),
     /// Has no `content-type` yet, because the network call adds it with the form's boundary
     Form(Vec<Part>),
 }

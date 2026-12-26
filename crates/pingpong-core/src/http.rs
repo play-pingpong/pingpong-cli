@@ -3,6 +3,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use ureq::http::Request;
+use ureq::tls::TlsConfig;
 use ureq::{Agent, Proxy};
 use url::Url;
 
@@ -35,12 +36,23 @@ pub struct Client {
 
 impl Client {
     /// `user_agent` is sent unless the request has its own. Without a `proxy`, the usual environment variables
-    /// such as `HTTPS_PROXY` and `NO_PROXY` count. Without `cookies`, none are sent or kept.
-    pub fn new(user_agent: &str, proxy: Option<&str>, cookies: Option<Cookies>) -> Result<Self> {
+    /// such as `HTTPS_PROXY` and `NO_PROXY` count. Without `cookies`, none are sent or kept. `is_insecure` accepts any
+    /// certificate, so nobody can be sure who answers.
+    pub fn new(
+        user_agent: &str,
+        proxy: Option<&str>,
+        cookies: Option<Cookies>,
+        is_insecure: bool,
+    ) -> Result<Self> {
         let mut config = Agent::config_builder()
             .user_agent(user_agent)
             .http_status_as_error(false)
             .allow_non_standard_methods(true)
+            .tls_config(
+                TlsConfig::builder()
+                    .disable_verification(is_insecure)
+                    .build(),
+            )
             // It doesn't repeat a POST after a 307, and forgets the login on a local server, so `send` follows them
             .max_redirects(0);
         if let Some(proxy) = proxy {
@@ -80,6 +92,7 @@ impl Client {
         let mut headers = request.headers.clone();
         let mut body = match &request.body {
             Some(Payload::Text(text)) => Some(text.clone().into_bytes()),
+            Some(Payload::Bytes(bytes)) => Some(bytes.clone()),
             Some(Payload::Form(parts)) => {
                 let boundary = format!("pingpong-{:016x}{:016x}", random(), random());
                 headers.insert(
@@ -237,14 +250,14 @@ fn encode_form(parts: &[Part], boundary: &str) -> Vec<u8> {
             .bytes(),
         );
         if let Some(file_name) = file_name {
-            let content_type = content_type
-                .as_deref()
-                .unwrap_or("application/octet-stream")
-                .replace(['\r', '\n'], "");
+            form.extend(format!("; filename=\"{}\"", escape(file_name)).bytes());
+        }
+        let default_type = file_name.as_ref().map(|_| "application/octet-stream");
+        if let Some(content_type) = content_type.as_deref().or(default_type) {
             form.extend(
                 format!(
-                    "; filename=\"{}\"\r\nContent-Type: {content_type}",
-                    escape(file_name)
+                    "\r\nContent-Type: {}",
+                    content_type.replace(['\r', '\n'], "")
                 )
                 .bytes(),
             );

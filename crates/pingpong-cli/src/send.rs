@@ -323,7 +323,7 @@ pub fn fill(
     })
 }
 
-fn read_part(file: &str) -> Result<Part> {
+pub fn read_part(file: &str) -> Result<Part> {
     let written = file.split_once("=@").filter(|(name, _)| !name.is_empty());
     let (name, path) = written.ok_or_else(|| format!("Write a file as name=@path, not {file}"))?;
     let content = fs::read(path).map_err(|error| format!("{path}: {error}"))?;
