@@ -153,6 +153,7 @@ pub fn pingpong_at(home: &Folder, arguments: &[&str], input: &str) -> Output {
         // The computer that runs the tests can have a proxy, which would get the requests instead
         .env("NO_PROXY", "*")
         .env("PINGPONG_SECRET_password", "pw-1")
+        .env("PINGPONG_SECRET_blank", "")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

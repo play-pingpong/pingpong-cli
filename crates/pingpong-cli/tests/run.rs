@@ -278,6 +278,15 @@ fn what_can_not_run_is_an_error_and_never_a_pass() {
             "variables: [{ name: key.a, secret: true }]",
         ),
     ]);
+    // What GitHub gives when the name of a secret is wrong
+    let blank = Folder::new(&[
+        MAIN,
+        ("one.yml", "http: { method: GET, url: '{{blank}}' }"),
+        (
+            "environments/dev.yml",
+            "variables: [{ name: blank, secret: true }]",
+        ),
+    ]);
     let empty = Folder::new(&[MAIN]);
     let workspace = Folder::new(&[
         (
@@ -286,8 +295,12 @@ fn what_can_not_run_is_an_error_and_never_a_pass() {
         ),
         ("shop/opencollection.yml", MAIN.1),
     ]);
-    let commands: [(&[&str], &str); 7] = [
+    let commands: [(&[&str], &str); 8] = [
         (&[folder.path(), "-e", "dev"], "PINGPONG_SECRET_key_a"),
+        (
+            &[blank.path(), "-e", "dev"],
+            "Secret {{blank}} has no value",
+        ),
         (
             &[folder.path(), "-e", "nobody"],
             "No environment named nobody",
