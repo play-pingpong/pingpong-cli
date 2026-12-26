@@ -1,0 +1,39 @@
+packaging/apt.sh
+  s_5183fe015b864a::t_655168fa81c3a7 1-30
+.github/workflows/build.yml
+  s_5183fe015b864a::t_4d63c2e9c892dc 1-2,7,12-14,86,89-91,93-95,100-159,163-172
+.github/workflows/release.yml
+  s_5183fe015b864a::t_4d63c2e9c892dc 1-154
+packaging/nfpm.yaml
+  s_5183fe015b864a::t_655168fa81c3a7 1-21
+packaging/docker.sh
+  s_5183fe015b864a::t_655168fa81c3a7 1-12
+packaging/packages.sh
+  s_5183fe015b864a::t_655168fa81c3a7 1-18
+packaging/Dockerfile
+  s_5183fe015b864a::t_655168fa81c3a7 1-6
+action.yml
+  s_5183fe015b864a::t_86f3d3e2a7ce75 1-24
+install.sh
+  s_5183fe015b864a::t_ea3842482b3e9c 1-103
+packaging/lists.py
+  s_5183fe015b864a::t_c0d7094c8f7f73 1-73
+DEVELOPMENT.md
+  s_5183fe015b864a::t_58548df51705e2 62,64,66,70-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e4a59bd1c06c6617f5ccf11bffa003a46d784118",
+  "prompts": {},
+  "sessions": {
+    "s_5183fe015b864a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c0bbf29-8d34-48de-8d1f-e9d14bab5725",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
