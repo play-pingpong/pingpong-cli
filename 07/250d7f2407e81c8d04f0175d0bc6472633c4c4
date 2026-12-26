@@ -1,0 +1,49 @@
+crates/pingpong-cli/src/json_path.rs
+  s_5183fe015b864a::t_72420e6117d6d8 1
+scripts/pack.sh
+  s_5183fe015b864a::t_ed2830e4b98da9 12
+README.md
+  s_5183fe015b864a::t_72420e6117d6d8 41,229,346
+crates/pingpong-core/src/http.rs
+  s_5183fe015b864a::t_72420e6117d6d8 33
+crates/pingpong-cli/tests/saved.rs
+  s_5183fe015b864a::t_72420e6117d6d8 157,253
+crates/pingpong-core/src/cookies.rs
+  s_5183fe015b864a::t_72420e6117d6d8 7
+crates/pingpong-cli/tests/env.rs
+  s_5183fe015b864a::t_72420e6117d6d8 165
+crates/pingpong-cli/src/history.rs
+  s_5183fe015b864a::t_72420e6117d6d8 36
+DEVELOPMENT.md
+  s_5183fe015b864a::t_72420e6117d6d8 47,51
+crates/pingpong-cli/src/store.rs
+  s_5183fe015b864a::t_72420e6117d6d8 1,34,61
+Cargo.toml
+  s_5183fe015b864a::t_72420e6117d6d8 6
+crates/pingpong-cli/src/collection.rs
+  s_5183fe015b864a::t_72420e6117d6d8 1,517
+crates/pingpong-cli/tests/collection.rs
+  s_5183fe015b864a::t_72420e6117d6d8 187
+crates/pingpong-cli/src/checks.rs
+  s_5183fe015b864a::t_72420e6117d6d8 1,93-94
+CHANGELOG.md
+  s_5183fe015b864a::t_72420e6117d6d8 1-31
+Cargo.lock
+  s_5183fe015b864a::t_cc50731ead77df 591,605
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "07250d7f2407e81c8d04f0175d0bc6472633c4c4",
+  "prompts": {},
+  "sessions": {
+    "s_5183fe015b864a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c0bbf29-8d34-48de-8d1f-e9d14bab5725",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
