@@ -1,0 +1,19 @@
+[package]
+name = "pingpong-core"
+description = "Reads PingPong projects, sends their requests and runs their test suites"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+regex = "1.13.2"
+serde = { version = "1.0.230", features = ["derive"] }
+serde-saphyr = "3.2.0"
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+serde_path_to_error = "0.1.20"
+ureq = { version = "3.6.0", features = ["cookies"] }
+url = "2.5.9"
