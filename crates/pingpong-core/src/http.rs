@@ -111,6 +111,10 @@ impl Client {
             };
             let answer = match &body {
                 Some(body) => self.run(call.body(&body[..]), left),
+                // Otherwise these say that a body of unknown length follows, which some servers refuse
+                None if ["POST", "PUT", "PATCH"].contains(&method.as_str()) => {
+                    self.run(call.body(&[][..]), left)
+                }
                 None => self.run(call.body(()), left),
             };
             let mut answer = answer.map_err(explain)?;

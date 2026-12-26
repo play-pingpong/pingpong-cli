@@ -45,6 +45,30 @@ fn sends_what_it_is_told_and_prints_the_answer() {
 }
 
 #[test]
+fn a_request_without_a_body_says_so() {
+    let server = Server::start();
+    for (method, has_length) in [
+        ("POST", true),
+        ("PUT", true),
+        ("PATCH", true),
+        ("DELETE", false),
+        ("GET", false),
+    ] {
+        assert_eq!(outcome(&["send", method, &server.url]).0, 0);
+        let request = server.received().remove(0);
+        assert_eq!(
+            request.contains("content-length: 0\r\n"),
+            has_length,
+            "{request}"
+        );
+        assert!(
+            !request.contains("transfer-encoding") && request.ends_with("\r\n\r\n"),
+            "{request}"
+        );
+    }
+}
+
+#[test]
 fn a_body_can_come_from_a_file() {
     let server = Server::start();
     let file = std::env::temp_dir().join(format!("pingpong-body-{}.txt", std::process::id()));
