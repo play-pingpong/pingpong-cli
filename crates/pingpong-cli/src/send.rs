@@ -9,12 +9,14 @@ use clap::Args;
 use pingpong_core::{
     Client, Cookies, Incoming, Outgoing, Part, Payload, Result, clean_method, clean_url, parse_json,
 };
+use regex::Regex;
 use serde::de::IgnoredAny;
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use crate::checks::check;
 use crate::config::Settings;
-use crate::env::{Environments, as_text};
+use crate::env::{Environments, Variables};
 use crate::json_path::extract;
 use crate::{GRAY, GREEN, RED, RESET, YELLOW, client, color_of, cookies, history, print, shorten};
 
@@ -72,12 +74,8 @@ pub struct Arguments {
 pub fn send(arguments: Arguments) -> Result<bool> {
     let settings = Settings::load()?;
     let mut environments = Environments::load()?;
-    let extracts = arguments
-        .extract
-        .iter()
-        .map(|text| parse_extract(text))
-        .collect::<Result<Vec<_>>>()?;
-    let request = build(&arguments, &settings, &environments)?;
+    let extracts = parse_extracts(&arguments.extract)?;
+    let request = build(&arguments, &settings, &environments.variables(None)?)?;
     let cookies = if arguments.no_cookies {
         None
     } else {
@@ -117,9 +115,32 @@ pub fn send(arguments: Arguments) -> Result<bool> {
         None if arguments.no_body => Ok(()),
         None => print_body(&answer),
     };
+    let is_passed = print_checks(&arguments.checks, &answer, milliseconds);
+    picked?;
+    if !is_passed || extracts.is_empty() {
+        return Ok(is_passed);
+    }
+
+    // The next command is a new process, and only finds them in the environment
+    let values = print_extracts(&extracts, &answer)?;
+    let is_complete = values.len() == extracts.len();
+    let place = if arguments.no_save {
+        "Not kept, because of --no-save".into()
+    } else {
+        match environments.keep(values)? {
+            Some(name) => format!("Kept in the environment '{name}'"),
+            None => "Not kept. Choose an environment with 'pingpong env:use' to use them in the next command.".into(),
+        }
+    };
+    let _ = writeln!(anstream::stderr(), "{place}");
+    Ok(is_complete)
+}
+
+/// Whether all checks pass
+pub fn print_checks(checks: &[String], answer: &Incoming, milliseconds: u64) -> bool {
     let mut is_passed = true;
-    for text in &arguments.checks {
-        let line = match check(text, &answer, milliseconds) {
+    for text in checks {
+        let line = match check(text, answer, milliseconds) {
             Ok(()) => format!("{GREEN}✓{RESET} {text}\n"),
             Err(problem) => {
                 is_passed = false;
@@ -128,79 +149,139 @@ pub fn send(arguments: Arguments) -> Result<bool> {
         };
         let _ = anstream::stderr().write_all(line.as_bytes());
     }
-    picked?;
-    if is_passed && !extracts.is_empty() {
-        is_passed = keep(
-            &extracts,
-            &answer,
-            (!arguments.no_save).then_some(&mut environments),
-        )?;
-    }
-    Ok(is_passed)
+    is_passed
+}
+
+/// Where to find a value in an answer
+#[derive(Clone, Deserialize, Serialize)]
+pub struct Extract {
+    name: String,
+    /// `json`, `header` or `regex`
+    #[serde(rename = "type")]
+    kind: String,
+    path: String,
 }
 
 /// Reads `name=$.path`
-fn parse_extract(text: &str) -> Result<(&str, &str)> {
-    let parts = text
-        .split_once('=')
-        .map(|(name, path)| (name.trim(), path.trim()));
+pub fn parse_extracts(texts: &[String]) -> Result<Vec<Extract>> {
     let is_name = |name: &str| {
         !name.is_empty()
             && name
                 .chars()
                 .all(|letter| letter.is_ascii_alphanumeric() || "_.-".contains(letter))
     };
-    parts
-        .filter(|(name, path)| is_name(name) && !path.is_empty())
-        .ok_or_else(|| format!("Write a value to keep as name=$.path, not {text}"))
-}
-
-/// Shows the values, and keeps them if there is a place. The next command is a new process and only finds them there.
-fn keep(
-    extracts: &[(&str, &str)],
-    answer: &Incoming,
-    environments: Option<&mut Environments>,
-) -> Result<bool> {
-    let body = parse_json(&answer.text());
-    let mut values = Vec::new();
-    let mut text = String::new();
-    for (name, path) in extracts {
-        match body.as_ref().and_then(|body| extract(body, path)) {
-            Some(value) => {
-                text += &format!("{GREEN}✓{RESET} {name} = {}\n", shorten(Some(&value)));
-                values.push((name.to_string(), as_text(&value)));
-            }
-            None => text += &format!("{RED}✗ There is no {path} in the answer for {name}{RESET}\n"),
-        }
-    }
-    let is_complete = values.len() == extracts.len();
-    text += &match environments {
-        _ if values.is_empty() => String::new(),
-        None => "Not kept, because of --no-save\n".into(),
-        Some(environments) => match environments.keep(values)? {
-            Some(name) => format!("Kept in the environment '{name}'\n"),
-            None => "Not kept. Choose an environment with 'pingpong env:use' to use them in the next command.\n".into(),
-        },
+    let parse = |text: &String| {
+        let parts = text
+            .split_once('=')
+            .map(|(name, path)| (name.trim(), path.trim()));
+        let parts = parts.filter(|(name, path)| is_name(name) && !path.is_empty());
+        let (name, path) =
+            parts.ok_or_else(|| format!("Write a value to keep as name=$.path, not {text}"))?;
+        Ok(Extract {
+            name: name.into(),
+            kind: "json".into(),
+            path: path.into(),
+        })
     };
-    let _ = anstream::stderr().write_all(text.as_bytes());
-    Ok(is_complete)
+    texts.iter().map(parse).collect()
 }
 
-fn build(
-    arguments: &Arguments,
-    settings: &Settings,
-    environments: &Environments,
-) -> Result<Outgoing> {
-    let mut headers = BTreeMap::new();
-    let mut body = None;
-    if let Some(data) = &arguments.data {
-        let text = match data.strip_prefix('@') {
-            Some(path) => fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?,
-            None => data.clone(),
+/// Shows the values, and gives the ones that are there
+pub fn print_extracts(extracts: &[Extract], answer: &Incoming) -> Result<Vec<(String, Value)>> {
+    let body = answer.text();
+    let data = parse_json(&body);
+    let mut values = Vec::new();
+    for Extract { name, kind, path } in extracts {
+        let found = match kind.as_str() {
+            "json" => data.as_ref().and_then(|data| extract(data, path)),
+            "header" => answer
+                .headers
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case(path))
+                .map(|(_, value)| json!(value)),
+            "regex" => {
+                let pattern = Regex::new(path)
+                    .map_err(|_| format!("Unsupported regular expression: {path}"))?;
+                let found = pattern.captures(&body);
+                // The part in brackets, or else everything
+                found.and_then(|found| {
+                    found
+                        .get(1)
+                        .filter(|part| !part.is_empty())
+                        .or(found.get(0))
+                        .map(|part| json!(part.as_str()))
+                })
+            }
+            _ => return Err(format!("Can't find a value by {kind}")),
         };
-        let text = environments.fill(&text)?;
-        let is_json = serde_json::from_str::<IgnoredAny>(&text).is_ok();
-        headers.insert(
+        let line = match &found {
+            Some(value) => format!("{GREEN}✓{RESET} {name} = {}\n", shorten(Some(value))),
+            None => format!("{RED}✗ There is no {path} in the answer for {name}{RESET}\n"),
+        };
+        let _ = anstream::stderr().write_all(line.as_bytes());
+        values.extend(found.map(|value| (name.clone(), value)));
+    }
+    Ok(values)
+}
+
+fn build(arguments: &Arguments, settings: &Settings, variables: &Variables) -> Result<Outgoing> {
+    let headers = arguments
+        .headers
+        .iter()
+        .map(|header| parse_header(header))
+        .collect::<Result<Vec<_>>>()?;
+    let data = arguments.data.as_deref().map(read_data).transpose()?;
+    let timeout = arguments.timeout.unwrap_or(settings.default_timeout);
+    let mut request = fill(
+        &arguments.method,
+        &arguments.url,
+        &headers,
+        data.as_deref(),
+        variables,
+        timeout,
+    )?;
+    request.follow_redirects = !arguments.no_redirect;
+    if !arguments.files.is_empty() {
+        let parts = arguments.files.iter().map(|file| read_part(file));
+        request.body = Some(Payload::Form(parts.collect::<Result<_>>()?));
+        // The network call adds it with the form's boundary
+        request.headers.remove("content-type");
+    }
+    Ok(request)
+}
+
+/// The text itself, or the content of the file after an @
+pub fn read_data(data: &str) -> Result<String> {
+    match data.strip_prefix('@') {
+        Some(path) => fs::read_to_string(path).map_err(|error| format!("{path}: {error}")),
+        None => Ok(data.into()),
+    }
+}
+
+pub fn parse_header(header: &str) -> Result<(String, String)> {
+    let parts = header
+        .split_once(':')
+        .map(|(name, value)| (name.trim(), value.trim()));
+    let (name, value) = parts
+        .filter(|(name, _)| !name.is_empty())
+        .ok_or_else(|| format!("Write a header as \"Name: value\", not \"{header}\""))?;
+    Ok((name.into(), value.into()))
+}
+
+/// Makes a request with its variables filled in
+pub fn fill(
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: Option<&str>,
+    variables: &Variables,
+    timeout: u64,
+) -> Result<Outgoing> {
+    let mut filled = BTreeMap::new();
+    let body = body.map(|body| variables.fill(body)).transpose()?;
+    if let Some(body) = &body {
+        let is_json = serde_json::from_str::<IgnoredAny>(body).is_ok();
+        filled.insert(
             "content-type".into(),
             if is_json {
                 "application/json"
@@ -209,29 +290,17 @@ fn build(
             }
             .into(),
         );
-        body = Some(Payload::Text(text));
     }
-    for header in &arguments.headers {
-        let parts = header
-            .split_once(':')
-            .filter(|(name, _)| !name.trim().is_empty());
-        let (name, value) =
-            parts.ok_or_else(|| format!("Write a header as \"Name: value\", not \"{header}\""))?;
-        headers.insert(name.trim().to_lowercase(), environments.fill(value.trim())?);
-    }
-    if !arguments.files.is_empty() {
-        let parts = arguments.files.iter().map(|file| read_part(file));
-        body = Some(Payload::Form(parts.collect::<Result<_>>()?));
-        // The network call adds it with the form's boundary
-        headers.remove("content-type");
+    for (name, value) in headers {
+        filled.insert(name.to_lowercase(), variables.fill(value)?);
     }
     Ok(Outgoing {
-        method: clean_method(&arguments.method)?,
-        url: clean_url(&environments.fill(&arguments.url)?)?,
-        headers,
-        body,
-        timeout: arguments.timeout.unwrap_or(settings.default_timeout),
-        follow_redirects: !arguments.no_redirect,
+        method: clean_method(method)?,
+        url: clean_url(&variables.fill(url)?)?,
+        headers: filled,
+        body: body.map(Payload::Text),
+        timeout,
+        follow_redirects: true,
         max_redirects: 5,
     })
 }
@@ -280,13 +349,13 @@ fn read_part(file: &str) -> Result<Part> {
 }
 
 /// Gives the answer with the milliseconds it took
-fn send_one(client: &Client, request: &Outgoing) -> Result<(Incoming, u64)> {
+pub fn send_one(client: &Client, request: &Outgoing) -> Result<(Incoming, u64)> {
     let start = Instant::now();
     let answer = client.send(request)?;
     Ok((answer, start.elapsed().as_millis() as u64))
 }
 
-fn describe(answer: &Incoming, milliseconds: u64, with_headers: bool) -> String {
+pub fn describe(answer: &Incoming, milliseconds: u64, with_headers: bool) -> String {
     let color = color_of(answer.status.into());
     let (status, status_text, size) = (answer.status, &answer.status_text, answer.body.len());
     let mut about = format!(
@@ -303,7 +372,7 @@ fn describe(answer: &Incoming, milliseconds: u64, with_headers: bool) -> String 
     about
 }
 
-fn print_body(answer: &Incoming) -> Result<()> {
+pub fn print_body(answer: &Incoming) -> Result<()> {
     if !stdout().is_terminal() {
         // Exactly as it came
         return stdout()

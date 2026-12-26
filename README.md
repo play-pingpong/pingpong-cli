@@ -100,6 +100,30 @@ pingpong send GET "{{api}}/customers/{{customer}}"
 | `history --clear` | Deletes the history, after asking |
 | `history --export <file>`, `history --import <file>` | Writes it to a file, or replaces it with the one in a file |
 
+### Collections
+
+A collection is a list of requests on this computer. They run in order, and a request can use values from the answers before it.
+
+```bash
+pingpong collection:create shop --base-url https://api.lemock.dev
+pingpong collection:add shop get-order -m GET -u /orders/3 -a "status == 200" -e "customer=$.customer_id"
+pingpong collection:add shop get-customer -m GET -u "/customers/{{customer}}" -a "status == 200"
+pingpong collection:run shop
+```
+
+| Command | What it does |
+|---|---|
+| `collection` | Lists the collections |
+| `collection:create <name>` | Creates one. `--base-url` goes before every url that doesn't start with `http`. If the collection exists already, its requests stay. |
+| `collection:add <collection> <name>` | Adds a request, or replaces the one with this name. `-m` is the method and `-u` the url. `-H`, `-d`, `-e` and `-a` are the same as in `send`. |
+| `collection:run <name> [request]` | Sends all requests, or only one |
+| `collection:export <name> <file>`, `collection:import <file>` | Writes one to a file, or reads it from there |
+| `collection:delete <name>` | Deletes one, after asking |
+
+`collection:run` uses the environment in use, or another one with `--env <name>`. With `--file` it takes a file instead of a name. It stops at the first request that fails. The requests of a run share cookies and extracted values, and nothing of it is kept afterwards.
+
+To share requests with others or with the web app, use a [project](#run-a-project).
+
 ### Settings
 
 `config` prints all settings, `config --get <key>` prints one, and `config --set <key>=<value>` changes one.
@@ -113,7 +137,7 @@ pingpong send GET "{{api}}/customers/{{customer}}"
 
 ### What is saved
 
-Environments, cookies, history and settings are files in `~/.config/pingpong`, the same ones that the Node CLI uses. Only you can read them, but they aren't encrypted, and the history has headers and bodies as they were sent, with tokens and passwords. Use `--no-save` for requests that shouldn't be written down. Files that you export get the usual permissions of new files, so others on the computer may be able to read them.
+Environments, cookies, history, collections and settings are files in `~/.config/pingpong`, the same ones that the Node CLI uses. Only you can read them, but they aren't encrypted, and the history has headers and bodies as they were sent, with tokens and passwords. Use `--no-save` for requests that shouldn't be written down. Files that you export get the usual permissions of new files, so others on the computer may be able to read them.
 
 ## Run a project
 
@@ -156,7 +180,7 @@ Smoke (dev)
 
 ## Not supported yet
 
-- These commands of the Node CLI: `collection`, `load` and `request`. They come next, in this order.
+- These parts of the Node CLI: `load`, `collection:run --load` and `request`. They come next.
 - OAuth 2.0. A request that uses it is an error.
 - Whole workspaces. Run one of the collections in it. An export of that collection from the web app can include the shared environments it uses.
 - Servers with a certificate that only your company trusts

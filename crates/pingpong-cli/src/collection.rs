@@ -1,0 +1,419 @@
+//! The collections of this computer, as the Node CLI saves them. A PingPong project is a folder instead, for `run`.
+
+use std::collections::BTreeMap;
+use std::hash::{BuildHasher, Hasher, RandomState};
+use std::io::{IsTerminal, Write, stdout};
+
+use clap::{Args, Subcommand};
+use pingpong_core::{Client, Cookies, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
+use crate::config::Settings;
+use crate::env::{Environments, Variables, as_text};
+use crate::send::{
+    Extract, describe, fill, parse_extracts, parse_header, print_body, print_checks,
+    print_extracts, read_data, send_one,
+};
+use crate::{GRAY, RESET, YELLOW, client, confirm, print, store};
+
+#[derive(Subcommand)]
+pub enum Command {
+    /// List the collections
+    #[command(name = "collection", visible_alias = "col")]
+    List,
+    /// Create a collection
+    #[command(name = "collection:create")]
+    Create {
+        name: String,
+        /// Goes before every url that doesn't start with http
+        #[arg(short = 'u', long, value_name = "URL")]
+        base_url: Option<String>,
+    },
+    /// Add a request to a collection, or replace the one with this name
+    #[command(name = "collection:add")]
+    Add(AddArguments),
+    /// Send the requests of a collection in order, until one fails
+    #[command(name = "collection:run")]
+    Run(RunArguments),
+    /// Write a collection to a file
+    #[command(name = "collection:export")]
+    Export { name: String, file: String },
+    /// Read a collection from a file
+    #[command(name = "collection:import")]
+    Import { file: String },
+    /// Delete a collection
+    #[command(name = "collection:delete")]
+    Delete { name: String },
+}
+
+#[derive(Args)]
+pub struct AddArguments {
+    collection: String,
+    name: String,
+    /// GET, POST or any other method
+    #[arg(short, long)]
+    method: String,
+    /// The url, or what comes after the one of the collection
+    #[arg(short, long)]
+    url: String,
+    /// Headers, such as "Accept: text/plain"
+    #[arg(short = 'H', long = "header", value_name = "NAME: VALUE", num_args = 1..)]
+    headers: Vec<String>,
+    /// The body, or @ and the path of a file with it
+    #[arg(short, long, allow_hyphen_values = true)]
+    data: Option<String>,
+    /// Values for the next requests, such as token=$.token
+    #[arg(short, long, value_name = "NAME=PATH", num_args = 1..)]
+    extract: Vec<String>,
+    /// Checks of the answer, such as "status == 200"
+    #[arg(short = 'a', long = "assert", value_name = "CHECK", num_args = 1..)]
+    checks: Vec<String>,
+}
+
+#[derive(Args)]
+pub struct RunArguments {
+    /// The name of a collection, or a file with --file
+    collection: String,
+    /// Send only this request
+    request: Option<String>,
+    /// The environment to use instead of the one in use
+    #[arg(short, long)]
+    env: Option<String>,
+    /// Read the collection from a file that collection:export wrote
+    #[arg(short, long)]
+    file: bool,
+    /// Also print the headers of the answers
+    #[arg(long)]
+    show_headers: bool,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct Collections {
+    #[serde(default)]
+    collections: BTreeMap<String, Collection>,
+    #[serde(flatten)]
+    other: Map<String, Value>,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct Collection {
+    #[serde(default)]
+    id: String,
+    name: String,
+    /// Read one by one, so that a wrong one doesn't stop the other commands
+    #[serde(default)]
+    requests: Vec<Value>,
+    #[serde(default, rename = "baseURL", skip_serializing_if = "Option::is_none")]
+    base_url: Option<String>,
+    #[serde(flatten)]
+    other: Map<String, Value>,
+}
+
+#[derive(Deserialize)]
+struct Request {
+    method: String,
+    url: String,
+    headers: Option<Map<String, Value>>,
+    body: Option<String>,
+    extracts: Option<Vec<Value>>,
+    assertions: Option<Vec<Value>>,
+}
+
+impl Collections {
+    fn load() -> Result<Self> {
+        store::load("collections")
+    }
+
+    fn save(&self) -> Result<()> {
+        store::save("collections", self)
+    }
+
+    fn get(&mut self, name: &str) -> Result<&mut Collection> {
+        self.collections
+            .get_mut(name)
+            .ok_or_else(|| format!("There is no collection '{name}'"))
+    }
+}
+
+fn new_id() -> String {
+    format!("{:x}", RandomState::new().build_hasher().finish())
+}
+
+pub fn run(command: Command) -> Result<bool> {
+    match command {
+        Command::List => list(),
+        Command::Create { name, base_url } => create(name, base_url),
+        Command::Add(arguments) => add(arguments),
+        Command::Run(arguments) => return send_all(&arguments),
+        Command::Export { name, file } => {
+            store::write(&file, Collections::load()?.get(&name)?)?;
+            print(&format!("Wrote '{name}' to {file}\n"))
+        }
+        Command::Import { file } => {
+            let collection: Collection = store::read(&file)?;
+            let name = collection.name.clone();
+            let mut all = Collections::load()?;
+            let before = all.collections.insert(name.clone(), collection);
+            all.save()?;
+            print(&format!(
+                "{} '{name}'\n",
+                if before.is_some() {
+                    "Replaced"
+                } else {
+                    "Added"
+                }
+            ))
+        }
+        Command::Delete { name } => {
+            let mut all = Collections::load()?;
+            all.get(&name)?;
+            if !confirm(&format!("Delete the collection '{name}'?"))? {
+                return print("Nothing was deleted\n").map(|()| true);
+            }
+            all.collections.remove(&name);
+            all.save()?;
+            print(&format!("Deleted '{name}'\n"))
+        }
+    }?;
+    Ok(true)
+}
+
+fn list() -> Result<()> {
+    let all = Collections::load()?;
+    if all.collections.is_empty() {
+        return print(
+            "There are no collections yet. Create one with: pingpong collection:create shop\n",
+        );
+    }
+    all.collections.iter().try_for_each(|(name, collection)| {
+        let count = collection.requests.len();
+        print(&format!(
+            "{name} {GRAY}({count} {}){RESET}\n",
+            if count == 1 { "request" } else { "requests" }
+        ))
+    })
+}
+
+fn create(name: String, base_url: Option<String>) -> Result<()> {
+    let mut all = Collections::load()?;
+    // A script that starts with this must not empty what is there
+    let text = if let Some(collection) = all.collections.get_mut(&name) {
+        collection.base_url = base_url.or(collection.base_url.take());
+        format!("'{name}' exists already, and its requests stay\n")
+    } else {
+        let collection = Collection {
+            id: new_id(),
+            name: name.clone(),
+            base_url,
+            ..Collection::default()
+        };
+        all.collections.insert(name.clone(), collection);
+        format!("Created '{name}'\n")
+    };
+    all.save()?;
+    print(&text)
+}
+
+fn add(arguments: AddArguments) -> Result<()> {
+    let AddArguments {
+        collection, name, ..
+    } = &arguments;
+    let headers = arguments
+        .headers
+        .iter()
+        .map(|header| parse_header(header))
+        .collect::<Result<Vec<_>>>()?;
+    let mut request = json!({ "id": new_id(), "name": name, "method": arguments.method.to_uppercase(), "url": arguments.url });
+    if !headers.is_empty() {
+        request["headers"] = headers
+            .into_iter()
+            .map(|(name, value)| (name, json!(value)))
+            .collect::<Map<_, _>>()
+            .into();
+    }
+    if let Some(data) = &arguments.data {
+        request["body"] = json!(read_data(data)?);
+    }
+    if !arguments.extract.is_empty() {
+        request["extracts"] = json!(parse_extracts(&arguments.extract)?);
+    }
+    if !arguments.checks.is_empty() {
+        request["assertions"] = json!(arguments.checks);
+    }
+    let mut all = Collections::load()?;
+    let requests = &mut all.get(collection)?.requests;
+    let text = match requests.iter_mut().find(|other| other["name"] == **name) {
+        Some(other) => {
+            *other = request;
+            format!("Replaced '{name}' in '{collection}'\n")
+        }
+        None => {
+            requests.push(request);
+            format!("Added '{name}' to '{collection}'\n")
+        }
+    };
+    all.save()?;
+    print(&text)
+}
+
+fn send_all(arguments: &RunArguments) -> Result<bool> {
+    let name = &arguments.collection;
+    let collection = if arguments.file {
+        store::read(name)?
+    } else {
+        std::mem::take(Collections::load()?.get(name)?)
+    };
+    let is_filled = |key: &&str| {
+        collection
+            .other
+            .get(*key)
+            .is_some_and(|value| ![json!(null), json!([]), json!({})].contains(value))
+    };
+    let unused: Vec<&str> = ["folders", "headers", "assertions"]
+        .into_iter()
+        .filter(is_filled)
+        .collect();
+    if !unused.is_empty() {
+        let _ = writeln!(
+            anstream::stderr(),
+            "{YELLOW}Note:{RESET} The {} of this collection aren't used here",
+            unused.join(", ")
+        );
+    }
+
+    let is_wanted = |request: &&Value| {
+        arguments
+            .request
+            .as_ref()
+            .is_none_or(|wanted| request["name"] == **wanted)
+    };
+    let requests: Vec<&Value> = collection.requests.iter().filter(is_wanted).collect();
+    if requests.is_empty() {
+        return Err(match &arguments.request {
+            Some(wanted) => format!("There is no request '{wanted}' in '{}'", collection.name),
+            None => format!("There are no requests in '{}'", collection.name),
+        });
+    }
+    let timeout = Settings::load()?.default_timeout;
+    let mut variables = Environments::load()?.variables(arguments.env.as_deref())?;
+    // The requests share cookies, and each run starts without
+    let client = client(None, Some(Cookies::default()))?;
+    let mut is_passed = true;
+    for request in requests {
+        let name = as_text(&request["name"]);
+        let _ = writeln!(anstream::stderr(), "\n{name}");
+        match send_saved(
+            &client,
+            request,
+            collection.base_url.as_deref(),
+            &mut variables,
+            timeout,
+            arguments.show_headers,
+        ) {
+            Ok(Outcome::Passed) => {}
+            // The next ones may not need the value that is missing
+            Ok(Outcome::Incomplete) => is_passed = false,
+            Ok(Outcome::Failed) => {
+                return Err(format!(
+                    "'{name}' failed, so the ones after it weren't sent"
+                ));
+            }
+            Err(problem) => return Err(format!("{name}: {problem}")),
+        }
+    }
+    Ok(is_passed)
+}
+
+enum Outcome {
+    Passed,
+    /// A value wasn't in the answer
+    Incomplete,
+    Failed,
+}
+
+fn send_saved(
+    client: &Client,
+    request: &Value,
+    base_url: Option<&str>,
+    variables: &mut Variables,
+    timeout: u64,
+    with_headers: bool,
+) -> Result<Outcome> {
+    let request: Request = serde_json::from_value(request.clone())
+        .map_err(|error| format!("It can't be read: {error}"))?;
+    let base_url = base_url
+        .filter(|_| !request.url.starts_with("http"))
+        .unwrap_or_default();
+    let headers: Vec<(String, String)> = request
+        .headers
+        .into_iter()
+        .flatten()
+        .map(|(name, value)| {
+            let value = match &value {
+                Value::Array(all) => all.iter().map(as_text).collect::<Vec<_>>().join(", "),
+                other => as_text(other),
+            };
+            (name, value)
+        })
+        .collect();
+    let url = format!("{base_url}{}", request.url);
+    let outgoing = fill(
+        &request.method,
+        &url,
+        &headers,
+        request.body.as_deref().filter(|body| !body.is_empty()),
+        variables,
+        timeout,
+    )?;
+    let extracts = request
+        .extracts
+        .into_iter()
+        .flatten()
+        .map(read_extract)
+        .collect::<Result<Vec<_>>>()?;
+
+    let checks = request
+        .assertions
+        .into_iter()
+        .flatten()
+        .map(|check| match check {
+            Value::String(text) => variables.fill(&text),
+            other => Err(format!(
+                "This check isn't written as text, which is not supported: {other}"
+            )),
+        });
+    let checks = checks.collect::<Result<Vec<_>>>()?;
+
+    let (answer, milliseconds) = send_one(client, &outgoing)?;
+    let _ = anstream::stderr().write_all(describe(&answer, milliseconds, with_headers).as_bytes());
+    print_body(&answer)?;
+    if !stdout().is_terminal() {
+        // Otherwise the next answer starts on the same line
+        print("\n")?;
+    }
+    if !print_checks(&checks, &answer, milliseconds) {
+        return Ok(Outcome::Failed);
+    }
+    let values = print_extracts(&extracts, &answer)?;
+    let is_complete = values.len() == extracts.len();
+    variables.values.extend(
+        values
+            .into_iter()
+            .map(|(name, value)| (name, json!(as_text(&value)))),
+    );
+    Ok(if is_complete {
+        Outcome::Passed
+    } else {
+        Outcome::Incomplete
+    })
+}
+
+/// Up to version 1.1.2, the Node CLI kept `name=$.path` as text
+fn read_extract(entry: Value) -> Result<Extract> {
+    match entry {
+        Value::String(text) => Ok(parse_extracts(&[text])?.remove(0)),
+        other => serde_json::from_value(other)
+            .map_err(|error| format!("A value to extract can't be read: {error}")),
+    }
+}
