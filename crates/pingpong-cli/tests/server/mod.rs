@@ -64,6 +64,7 @@ fn answer(mut stream: TcpStream, port: u16, received: &Mutex<Vec<String>>) {
         }
     };
     let path = request.split(' ').nth(1).unwrap_or_default().to_string();
+    let is_head = request.starts_with("HEAD ");
     received.lock().unwrap().push(request);
 
     let ok = "200 OK\r\nContent-Type: application/json";
@@ -80,17 +81,30 @@ fn answer(mut stream: TcpStream, port: u16, received: &Mutex<Vec<String>>) {
             "",
         ),
         "/loop" => ("302 Found\r\nLocation: /loop".into(), ""),
+        // Says that it is compressed, but there is nothing
+        "/zipped" => (
+            "200 OK\r\nContent-Encoding: gzip".into(),
+            if is_head { "zipped" } else { "" },
+        ),
+        "/gzip" | "/cut" => ("200 OK\r\nContent-Encoding: gzip".into(), ""),
         "/slow" => {
             std::thread::sleep(Duration::from_secs(3));
             (ok.into(), "{}")
         }
         _ => (ok.into(), r#"{"id":7,"name":"Ada","price":2.0}"#),
     };
+    const ZIPPED: &[u8] = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff\xab\x56\xaa\xca\x2c\x28\x48\x4d\x51\xb2\x2a\x29\x2a\x4d\xad\x05\x00\x84\x28\xbc\x08\x0f\x00\x00\x00";
+    let body = match path.as_str() {
+        "/gzip" => ZIPPED,
+        "/cut" => &ZIPPED[..20],
+        _ => body.as_bytes(),
+    };
     let _ = write!(
         stream,
-        "HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     );
+    let _ = stream.write_all(if is_head { b"" } else { body });
 }
 
 /// A folder that is gone after the test
