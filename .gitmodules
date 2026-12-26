@@ -1,0 +1,3 @@
+[submodule "pingpong-js"]
+	path = pingpong-js
+	url = https://github.com/play-pingpong/pingpong-js.git
