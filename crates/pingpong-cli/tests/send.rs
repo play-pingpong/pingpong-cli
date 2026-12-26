@@ -102,6 +102,25 @@ fn any_answer_is_a_success() {
 }
 
 #[test]
+fn compressed_answers_are_unpacked() {
+    let server = Server::start();
+    let send =
+        |method: &str, path: &str| outcome(&["send", method, &format!("{}{path}", server.url)]);
+    assert!(send("GET", "/gzip").1.contains("{\"zipped\":true}"));
+    assert!(server.received()[0].contains("accept-encoding: gzip"));
+    // There can be nothing to unpack
+    for (method, path) in [("HEAD", "/gzip"), ("HEAD", "/zipped"), ("GET", "/zipped")] {
+        let (code, text) = send(method, path);
+        assert!(
+            code == 0 && text.contains("200 OK"),
+            "{method} {path}: {text}"
+        );
+    }
+    let (code, text) = send("GET", "/cut");
+    assert!(code == 1 && text.contains("can't be unpacked"), "{text}");
+}
+
+#[test]
 fn redirects() {
     let server = Server::start();
     let send = |method: &str, path: &str, more: &[&str]| {

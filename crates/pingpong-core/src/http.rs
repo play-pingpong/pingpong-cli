@@ -1,7 +1,9 @@
 use std::hash::{BuildHasher, Hasher, RandomState};
+use std::io::Read;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use flate2::read::MultiGzDecoder;
 use ureq::http::Request;
 use ureq::tls::TlsConfig;
 use ureq::{Agent, Proxy};
@@ -113,6 +115,9 @@ impl Client {
             for (name, value) in &headers {
                 call = call.header(name, value.as_bytes());
             }
+            if !headers.contains_key("accept-encoding") {
+                call = call.header("accept-encoding", "gzip");
+            }
             // One that the request has itself is what the person wants to send
             let cookies = self
                 .cookies
@@ -183,23 +188,36 @@ impl Client {
             }
 
             let headers = answer.headers().iter();
+            let headers: Vec<(String, String)> = headers
+                .map(|(name, value)| {
+                    (
+                        name.to_string(),
+                        String::from_utf8_lossy(value.as_bytes()).into(),
+                    )
+                })
+                .collect();
+            let mut body = answer
+                .body_mut()
+                .with_config()
+                .limit(u64::MAX)
+                .read_to_vec()
+                .map_err(explain)?;
+            let is_zipped = headers.iter().any(|(name, value)| {
+                name == "content-encoding" && value.eq_ignore_ascii_case("gzip")
+            });
+            // An answer without a body, such as one to HEAD, can still say that it is compressed
+            if is_zipped && !body.is_empty() {
+                let mut unpacked = Vec::new();
+                MultiGzDecoder::new(&body[..])
+                    .read_to_end(&mut unpacked)
+                    .map_err(|_| "The answer is compressed, but it can't be unpacked")?;
+                body = unpacked;
+            }
             return Ok(Incoming {
                 status: status.as_u16(),
                 status_text: status.canonical_reason().unwrap_or_default().into(),
-                headers: headers
-                    .map(|(name, value)| {
-                        (
-                            name.to_string(),
-                            String::from_utf8_lossy(value.as_bytes()).into(),
-                        )
-                    })
-                    .collect(),
-                body: answer
-                    .body_mut()
-                    .with_config()
-                    .limit(u64::MAX)
-                    .read_to_vec()
-                    .map_err(explain)?,
+                headers,
+                body,
             });
         }
     }
