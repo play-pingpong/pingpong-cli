@@ -27,13 +27,35 @@ fn file(name: &str) -> Result<PathBuf> {
 
 /// Without a file there is nothing saved yet. One that can't be read is an error, so that it isn't replaced.
 pub fn load<T: Default + DeserializeOwned>(name: &str) -> Result<T> {
-    let path = file(name)?;
+    // Without a home folder, as in some containers, there can't be anything
+    let Ok(path) = file(name) else {
+        return Ok(T::default());
+    };
+    // The Node CLI up to version 2.0.0 made them readable for everyone
+    #[cfg(unix)]
+    let _ = fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600));
     match fs::read_to_string(&path) {
-        Ok(text) => serde_json::from_str(&text)
-            .map_err(|error| format!("{} can't be read: {error}", path.display())),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(T::default()),
-        Err(error) => Err(format!("{}: {error}", path.display())),
+        Err(error) if [ErrorKind::NotFound, ErrorKind::NotADirectory].contains(&error.kind()) => {
+            Ok(T::default())
+        }
+        text => parse(&path.display().to_string(), text),
     }
+}
+
+/// Reads a file that the person names
+pub fn read<T: DeserializeOwned>(path: &str) -> Result<T> {
+    parse(path, fs::read_to_string(path))
+}
+
+fn parse<T: DeserializeOwned>(path: &str, text: std::io::Result<String>) -> Result<T> {
+    let text = text.map_err(|error| format!("{path}: {error}"))?;
+    serde_json::from_str(&text).map_err(|error| format!("{path} can't be read: {error}"))
+}
+
+/// Writes a file that the person names, with the permissions that new files usually get
+pub fn write<T: Serialize>(path: &str, data: &T) -> Result<()> {
+    let text = serde_json::to_string_pretty(data).map_err(|error| error.to_string())?;
+    fs::write(path, text + "\n").map_err(|error| format!("{path}: {error}"))
 }
 
 // shortcut: of two commands that save the same file at the same moment, only the last one counts, as in the Node CLI; lock the file when that happens to someone

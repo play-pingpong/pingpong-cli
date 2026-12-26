@@ -19,3 +19,4 @@ pingpong-core = { path = "../pingpong-core" }
 regex = "1.13.2"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+time = { version = "0.3.55", features = ["formatting", "parsing", "local-offset"] }

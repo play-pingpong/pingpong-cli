@@ -4,6 +4,7 @@
 //! `tests/cases.rs` runs its test cases.
 
 mod assertions;
+mod cookies;
 mod folder;
 mod http;
 mod project;
@@ -15,6 +16,7 @@ mod values;
 pub type Result<T> = std::result::Result<T, String>;
 
 pub use assertions::{Assertion, check};
+pub use cookies::{Cookie, Cookies};
 pub use folder::{read_file, read_folder};
 pub use http::{Client, Incoming};
 pub use project::*;

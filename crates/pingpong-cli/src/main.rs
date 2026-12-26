@@ -1,7 +1,10 @@
 //! Reads the command, lets `pingpong-core` do the work, and prints what came out
 
 mod checks;
+mod config;
+mod cookies;
 mod env;
+mod history;
 mod json_path;
 mod run;
 mod send;
@@ -11,7 +14,7 @@ use std::io::{Write, stdin};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use pingpong_core::{Client, Result};
+use pingpong_core::{Client, Cookies, Result};
 use serde_json::Value;
 
 /// Sends requests to an API and checks what comes back
@@ -30,6 +33,13 @@ enum Command {
     Run(run::Arguments),
     #[command(flatten)]
     Env(env::Command),
+    #[command(flatten)]
+    Cookies(cookies::Command),
+    /// Show the last requests of `send`
+    #[command(visible_alias = "h")]
+    History(history::Arguments),
+    /// Show or change the settings
+    Config(config::Arguments),
 }
 
 /// Exits with 0 only when everything worked and passed. A mistyped command ends with 2, in `parse`.
@@ -38,6 +48,9 @@ fn main() -> ExitCode {
         Command::Send(arguments) => send::send(arguments),
         Command::Run(arguments) => run::run(arguments),
         Command::Env(command) => env::run(command),
+        Command::Cookies(command) => cookies::run(command),
+        Command::History(arguments) => history::run(arguments),
+        Command::Config(arguments) => config::run(arguments),
     };
     match result {
         Ok(true) => ExitCode::SUCCESS,
@@ -49,8 +62,20 @@ fn main() -> ExitCode {
     }
 }
 
-fn client(proxy: Option<&str>) -> Result<Client> {
-    Client::new(concat!("pingpong/", env!("CARGO_PKG_VERSION")), proxy)
+fn client(proxy: Option<&str>, cookies: Option<Cookies>) -> Result<Client> {
+    Client::new(
+        concat!("pingpong/", env!("CARGO_PKG_VERSION")),
+        proxy,
+        cookies,
+    )
+}
+
+fn color_of(status: u64) -> &'static str {
+    match status {
+        200..300 => GREEN,
+        400.. => RED,
+        _ => YELLOW,
+    }
 }
 
 /// What a check found. It is written as JSON, so that the text "7" doesn't look like the number 7.

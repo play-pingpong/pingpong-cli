@@ -10,10 +10,15 @@ publish.workspace = true
 
 [dependencies]
 base64 = "0.23.1"
+cookie = "0.18.4"
 regex = "1.13.2"
 serde = { version = "1.0.230", features = ["derive"] }
 serde-saphyr = "3.2.0"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 serde_path_to_error = "0.1.20"
-ureq = { version = "3.6.0", features = ["cookies"] }
+time = { version = "0.3.55", features = ["formatting", "parsing", "serde-well-known"] }
+ureq = "3.6.0"
+url = "2.5.9"
+
+[dev-dependencies]
 url = "2.5.9"
