@@ -1,0 +1,29 @@
+README.md
+  s_5832d11cdbb10c::t_2a0fc648e62bf4 3,5,14-15,60,141,152
+Cargo.toml
+  s_5832d11cdbb10c::t_2a0fc648e62bf4 11
+crates/pingpong-core/src/lib.rs
+  s_5832d11cdbb10c::t_2a0fc648e62bf4 3
+.gitmodules
+  s_5832d11cdbb10c::t_03d19c8d0b9eef 1-3
+crates/pingpong-core/tests/cases.rs
+  s_5832d11cdbb10c::t_2a0fc648e62bf4 11
+format
+  s_5832d11cdbb10c::t_2fe448d742ab7b 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b5638658dfca7778845886229a47c5607e11153c",
+  "prompts": {},
+  "sessions": {
+    "s_5832d11cdbb10c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cda606fc-e307-4043-b315-976997d5038f",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
