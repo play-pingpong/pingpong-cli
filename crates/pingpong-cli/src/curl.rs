@@ -157,30 +157,41 @@ pub fn run(arguments: Arguments) -> Result<bool> {
     }
 
     let is_failed = answer.status >= 400 && (command.has("fail") || command.has("fail-with-body"));
-    if command.has("include") || command.has("head") {
-        print_head(&answer)?;
-    }
-    if command.has("head") || (is_failed && !command.has("fail-with-body")) {
-        return Ok(!is_failed);
-    }
+    let head = if command.has("include") || command.has("head") {
+        head_of(&answer)
+    } else {
+        String::new()
+    };
+    let is_body_shown = !command.has("head") && (!is_failed || command.has("fail-with-body"));
     match output {
         // As in curl, this is the usual output
         Some(path) if path != "-" => {
-            fs::write(&path, &answer.body).map_err(|error| format!("{path}: {error}"))?;
-            if !command.has("silent") {
-                let _ = writeln!(
-                    anstream::stderr(),
-                    "Wrote {} bytes to {path}",
-                    answer.body.len()
-                );
+            let body = if is_body_shown { &answer.body[..] } else { &[] };
+            if is_body_shown || !head.is_empty() {
+                let content = [head.as_bytes(), body].concat();
+                fs::write(&path, &content).map_err(|error| format!("{path}: {error}"))?;
+                if !command.has("silent") {
+                    let _ = writeln!(
+                        anstream::stderr(),
+                        "Wrote {} bytes to {path}",
+                        content.len()
+                    );
+                }
             }
         }
-        _ => print_body(&answer)?,
+        _ => {
+            stdout()
+                .write_all(head.as_bytes())
+                .map_err(|error| format!("Can't write the output: {error}"))?;
+            if is_body_shown {
+                print_body(&answer)?;
+            }
+        }
     }
     Ok(!is_failed)
 }
 
-fn print_head(answer: &Incoming) -> Result<()> {
+fn head_of(answer: &Incoming) -> String {
     let mut head = format!("HTTP/1.1 {} {}\r\n", answer.status, answer.status_text);
     head.extend(
         answer
@@ -188,9 +199,7 @@ fn print_head(answer: &Incoming) -> Result<()> {
             .iter()
             .map(|(name, value)| format!("{name}: {value}\r\n")),
     );
-    stdout()
-        .write_all((head + "\r\n").as_bytes())
-        .map_err(|error| format!("Can't write the output: {error}"))
+    head + "\r\n"
 }
 
 /// What a curl command says

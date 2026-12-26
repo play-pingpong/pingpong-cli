@@ -126,13 +126,21 @@ jobs:
 
       - name: Try the packages on Debian, Fedora, Alpine and Arch
         run: |
-          try() { docker run --rm -v "$PWD/dist:/dist:ro" "$1" sh -ec "$2 && pingpong --version && pingpong curl -sI https://github.com -o /dev/null"; }
-          try debian:stable-slim 'apt-get install -y -qq /dist/pingpong-linux-x64.deb > /dev/null'
-          try fedora:latest 'rpm -i /dist/pingpong-linux-x64.rpm'
+          try() {
+            echo "::group::$1"
+            docker run --rm -v "$PWD/dist:/dist:ro" "$1" sh -ec "$2; pingpong --version; pingpong curl -sI https://github.com -o /dev/null" ||
+              { echo "::error::It doesn't work on $1"; failed=1; }
+            echo "::endgroup::"
+          }
+          failed=0
+          try debian:stable-slim 'apt-get install -y -qq /dist/pingpong-linux-x64.deb'
+          try fedora:latest 'dnf install -y -q /dist/pingpong-linux-x64.rpm'
           try alpine:3 'apk add -q --allow-untrusted /dist/pingpong-linux-x64.apk'
-          try archlinux:latest 'pacman -U --noconfirm /dist/pingpong-linux-x64.pkg.tar.zst > /dev/null'
+          try archlinux:latest 'pacman -U --noconfirm /dist/pingpong-linux-x64.pkg.tar.zst'
+          exit $failed
 
       - name: Try to install and update with apt
+        if: ${{ !cancelled() }}
         run: |
           sudo apt-get install -y -qq apt-utils > /dev/null
           export GNUPGHOME=$(mktemp -d)
@@ -143,6 +151,7 @@ jobs:
             apt-get update -qq && apt-get install -y -qq pingpong > /dev/null && pingpong --version'
 
       - name: Try the install script
+        if: ${{ !cancelled() }}
         run: |
           (cd dist && python3 -m http.server 8000 --bind 127.0.0.1 > /dev/null 2>&1) &
           echo "PINGPONG_DOWNLOADS=http://127.0.0.1:8000" >> "$GITHUB_ENV"
@@ -153,10 +162,13 @@ jobs:
           docker run --rm --network host -e PINGPONG_DOWNLOADS=http://127.0.0.1:8000 alpine:3 \
             sh -ec 'wget -qO- http://127.0.0.1:8000/install.sh | sh && pingpong --version'
       - name: Try the GitHub Action
+        if: ${{ !cancelled() }}
         uses: ./
-      - run: test "$(pingpong --version)" = "pingpong $VERSION"
+      - if: ${{ !cancelled() }}
+        run: test "$(pingpong --version)" = "pingpong $VERSION"
 
       - name: Try Homebrew
+        if: ${{ !cancelled() }}
         run: |
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           brew tap-new --no-git try/pingpong > /dev/null
@@ -167,6 +179,7 @@ jobs:
           brew test try/pingpong/pingpong
 
       - name: Try the Docker image
+        if: ${{ !cancelled() }}
         run: |
           packaging/docker.sh
           docker build -q --platform linux/arm64 dist/docker
