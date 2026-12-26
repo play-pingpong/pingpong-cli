@@ -24,7 +24,7 @@ jobs:
             os: ubuntu-24.04-arm
             targets: aarch64-unknown-linux-musl=linux-arm64
           # GitHub is often short of machines with Apple chips, and gives up after 15 minutes. This one has an
-          # Intel chip and builds both programs. The one for Apple chips is tried below, if there is a machine.
+          # Intel chip. It builds both programs, but can only start its own.
           - name: macos
             os: macos-15-intel
             targets: aarch64-apple-darwin=macos-arm64 x86_64-apple-darwin=macos-x64
@@ -83,21 +83,6 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 7
-
-  macos-arm64:
-    needs: build
-    # Not in a release, which starts with a pushed tag: when GitHub has no machine, it cancels this job, and that
-    # would stop everything after it. Starting this workflow by hand tries it.
-    if: ${{ github.event_name != 'push' }}
-    runs-on: macos-latest
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: macos
-      - run: |
-          tar -xzf pingpong-macos-arm64.tar.gz
-          pingpong-macos-arm64/pingpong --version
-          pingpong-macos-arm64/pingpong curl -sI https://github.com -o /dev/null
 
   packages:
     needs: build
