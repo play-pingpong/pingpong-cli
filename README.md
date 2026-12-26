@@ -2,24 +2,30 @@
 
 # PingPong CLI
 
-**Run your API tests from the terminal and in CI.** `pingpong` sends HTTP requests, checks the responses, and runs whole test projects that are stored as plain text files in your repository. It is a single program written in Rust and needs no runtime such as Node.js.
+**Your API tests, on every commit.** `pingpong` runs the test suites of your project in a terminal and in CI/CD. One command says whether your API still works, and one exit code stops the pipeline when it doesn't.
 
 [![Test](https://github.com/play-pingpong/pingpong-cli/actions/workflows/test.yml/badge.svg)](https://github.com/play-pingpong/pingpong-cli/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **Status: in development.** There is no release yet, so you have to [build it from source](#installation). The program that is available on npm today is the Node version, [`@pingpong-js/cli`](https://www.npmjs.com/package/@pingpong-js/cli). This one will replace it.
+> **Status: in development.** There is no release yet, so you have to [build it from source](#installation). What is described here works today.
 
-## About PingPong
+## Why PingPong
 
-[PingPong](https://github.com/play-pingpong) is an open-source toolkit for working with HTTP APIs. Its idea is that you describe a request once, in a plain text file, and use it everywhere. You can create requests in the [web app](https://www.playpingpong.app/table/), keep them in Git next to your code, and run them with this program on your computer and in CI. All tools follow the same [project format](https://github.com/play-pingpong/pingpong-format) and pass the same test cases, so a check gives the same result everywhere.
+PingPong is part of building an API, from day one. It isn't one more testing tool that comes in when the work is done.
 
-## What it can do
+Usually, the same knowledge about an API is written down again and again: as a request someone tries out, as a shared collection, as a test, as a script for CI and as documentation. The copies drift apart, and nobody knows which one is right. With PingPong, the first request you try while writing an endpoint **becomes** the test that protects it, the collection your team shares and the check that runs before every release. It is all kept as plain text in your project, so it grows with your API.
 
-- **Run projects:** all test suites of a project with one command, with clear results and exit codes for CI
-- **Send single requests:** with headers, files, checks, a proxy, or many at once
-- **Work with variables:** environments for development, staging and production, and values from one response in the next request
-- **Keep state between commands:** cookies, a history and saved collections
-- **Fit into scripts:** the response goes to stdout and everything else to stderr, and results are available as JSON
+[Read the whole story](https://github.com/play-pingpong) and see how a project develops from the first request to CI.
+
+## What the command line adds
+
+You build requests, checks and test suites in the [web app](https://www.playpingpong.app/table/) while you write your API. The command line is what makes them work for you every day:
+
+- **In your pipeline** it runs all suites before a release, so a broken API doesn't get out.
+- **In your terminal** it answers "did I break something?" without leaving your editor.
+- **In your scripts** it sends requests, picks values out of responses and passes them on.
+
+It reads the same project folder as the app and gives the same results, because both have to pass the same [test cases](https://github.com/play-pingpong/pingpong-format). It is a single program and needs no runtime such as Node.js.
 
 ## Installation
 
@@ -34,22 +40,23 @@ pingpong --version
 
 This installs `pingpong` in `~/.cargo/bin`. The Node version has the same name. If both are installed, the first one in your `PATH` is used.
 
-## Quick start
+## Get started
+
+**Run a project.** In the web app, choose **Export** in the menu of a collection, and unpack the file into your repository, for example as `my-api`. Then run it:
 
 ```bash
-# Send a request. LeMock is a free API for practicing.
-pingpong send GET https://api.lemock.dev/users/1
-
-# Check the response
-pingpong send GET https://api.lemock.dev/users/1 --assert "status == 200" "body.id == 1"
-
-# Run all test suites of a project
 pingpong run my-api
+```
+
+**Or start with a single request.** [LeMock](https://www.lemock.dev) is a free API for practicing:
+
+```bash
+pingpong send GET https://api.lemock.dev/users/1 --assert "status == 200" "body.id == 1"
 ```
 
 ## Contents
 
-[Running a project](#running-a-project) · [Sending a request](#sending-a-request) · [Checks](#checks) · [Environments](#environments) · [Cookies and history](#cookies-and-history) · [Collections](#collections) · [Settings](#settings) · [Stored data](#stored-data) · [Exit codes](#exit-codes) · [Limitations](#limitations) · [Development](#development)
+[Running a project](#running-a-project) · [Sending a request](#sending-a-request) · [Checks](#checks) · [Environments](#environments) · [Cookies and history](#cookies-and-history) · [Collections](#collections) · [Settings](#settings) · [Stored data](#stored-data) · [Exit codes](#exit-codes) · [Limitations](#limitations)
 
 ## Running a project
 
@@ -126,7 +133,7 @@ pingpong send GET https://api.lemock.dev/users/1 -a "status == 200" "time < 2000
 | `header.content-type` | A header, with the value in quotes: `header.content-type contains "json"` |
 | `body.user.name`, `body.items[0].id`, `body.items.length` | A value in a JSON answer |
 
-Besides the comparisons, headers and values also have `contains`, `startsWith`, `endsWith` and `exists`. These are the checks of the Node CLI. Projects have [their own](https://github.com/play-pingpong/pingpong-format#assertions), which are stricter: there, the text `"7"` isn't equal to the number 7.
+Besides the comparisons, headers and values also have `contains`, `startsWith`, `endsWith` and `exists`. These are the checks of the Node CLI. Projects have [their own](https://github.com/play-pingpong/pingpong-format/blob/trunk/SPECIFICATION.md#assertions), which are stricter: there, the text `"7"` isn't equal to the number 7.
 
 ## Environments
 
@@ -224,40 +231,26 @@ These things don't work yet:
 - **Whole workspaces:** run one of the collections in it instead. When you export that collection from the web app, you can include the shared environments it uses.
 - **Private certificates:** servers whose certificate only your company trusts can't be reached.
 
-## Development
+## The PingPong family
 
-### Project structure
+The [command line for Node.js](https://www.npmjs.com/package/@pingpong-js/cli) is the predecessor of this program. It is available on npm, but can't run projects.
 
-```
-pingpong-cli/
-├── crates/
-│   ├── pingpong-core/   The library: reads projects, builds and sends requests, runs suites
-│   └── pingpong-cli/    The program: reads the command line and prints the results
-└── format/              Git submodule: pingpong-format, with the shared test cases
-```
+Every product can be used on its own. The web app, the command line and Core all work with the same projects.
 
-The library contains everything that isn't about the command line, because a desktop app is planned that will use it too.
+| Product | Use it to | Status |
+|---|---|---|
+| [**Web app**](https://www.playpingpong.app/table/) | Build requests, collections and test suites, run them, and see why something failed | Available |
+| [**Browser extension**](https://github.com/play-pingpong/pingpong-extension) | Let the web app reach servers that don't allow requests from web pages | In review at the stores |
+| [**Core**](https://www.npmjs.com/package/@pingpong-js/core) | Run projects from your own JavaScript code | Available |
+| [**Fetch**](https://www.npmjs.com/package/@pingpong-js/fetch) | Call APIs from your application | Available |
+| [**Project format**](https://github.com/play-pingpong/pingpong-format) | Understand the files of a project, or build a tool of your own | Available |
 
-### Commands
+## Help and development
 
-```bash
-git submodule update --init     # only if you cloned without --recurse-submodules
-cargo test                      # all tests
-cargo fmt                       # format the code
-cargo clippy --all-targets      # find common mistakes
-```
-
-`cargo test` runs every test case of the project format, and the finished program against a local server. GitHub runs the same tests on Linux, macOS and Windows for each pull request.
-
-## Contributing
-
-Bug reports and pull requests are welcome. Please read the [contributing guide](https://github.com/play-pingpong/.github/blob/trunk/CONTRIBUTING.md) first, and report security problems [privately](https://github.com/play-pingpong/.github/blob/trunk/SECURITY.md). For questions, see the [support page](https://www.playpingpong.app/support).
-
-## Related projects
-
-- [pingpong-format](https://github.com/play-pingpong/pingpong-format): the specification of the project format
-- [pingpong-pwa](https://github.com/play-pingpong/pingpong-pwa): the web app that creates projects
-- [pingpong-js](https://github.com/play-pingpong/pingpong-js): the HTTP client for JavaScript, and the Node version of this program
+- **Questions and problems:** the [support page](https://www.playpingpong.app/support) helps with common ones and says how to reach us.
+- **Bugs and ideas:** open an [issue](https://github.com/play-pingpong/pingpong-cli/issues).
+- **Working on the code:** [DEVELOPMENT.md](DEVELOPMENT.md) explains the setup, the structure and the tests. The [contributing guide](https://github.com/play-pingpong/.github/blob/trunk/CONTRIBUTING.md) applies to all PingPong projects.
+- **Security problems:** please report them [privately](https://github.com/play-pingpong/.github/blob/trunk/SECURITY.md).
 
 ## License
 
