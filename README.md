@@ -4,7 +4,7 @@
 
 **Your API tests, on every commit.** `pingpong` runs the test suites of your project in a terminal and in CI/CD. One command says whether your API still works, and one exit code stops the pipeline when it doesn't.
 
-[![Test](https://github.com/play-pingpong/pingpong-cli/actions/workflows/test.yml/badge.svg)](https://github.com/play-pingpong/pingpong-cli/actions)
+[![Newest version](https://img.shields.io/github/v/release/play-pingpong/pingpong-cli?label=version)](https://github.com/play-pingpong/pingpong-cli/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ## Why PingPong
