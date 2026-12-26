@@ -1,0 +1,23 @@
+.github/workflows/build.yml
+  s_5183fe015b864a::t_fbcf107659a03a 1-2,44,47,57,90
+.github/workflows/test.yml
+  s_5183fe015b864a::t_978c314a9072a2 1,13-14
+DEVELOPMENT.md
+  s_5183fe015b864a::t_0fa782e996d5a5 60,64,66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f57ffbe9c9ea7b460f9c67f6277711a633645b18",
+  "prompts": {},
+  "sessions": {
+    "s_5183fe015b864a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c0bbf29-8d34-48de-8d1f-e9d14bab5725",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
