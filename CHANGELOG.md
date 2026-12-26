@@ -2,7 +2,7 @@
 
 This file lists what changes for the people who use PingPong CLI. The versions follow [Semantic Versioning](https://semver.org): your scripts and pipelines keep working until the first number changes. That includes the exit codes and the output of `pingpong run --json`.
 
-## 1.0.2 (not released yet)
+## 1.0.2 (2026-12-27)
 
 - An empty secret counts as missing. Before, the request was sent without its token, for example when the name of a secret is wrong in GitHub Actions.
 
