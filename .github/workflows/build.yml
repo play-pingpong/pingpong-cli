@@ -30,9 +30,10 @@ jobs:
           - name: linux-arm64
             os: ubuntu-24.04-arm
             targets: aarch64-unknown-linux-musl=linux-arm64
-          # Both on one machine, because GitHub is often short of these
+          # GitHub is often short of machines with Apple chips, and gives up after 15 minutes. This one has an
+          # Intel chip and builds both programs. The one for Apple chips is tried below, if there is a machine.
           - name: macos
-            os: macos-latest
+            os: macos-15-intel
             targets: aarch64-apple-darwin=macos-arm64 x86_64-apple-darwin=macos-x64
           - name: windows-x64
             os: windows-latest
@@ -67,6 +68,10 @@ jobs:
             case $archive in *.zip) 7z x -bso0 "$archive" ;; *) tar -xzf "$archive" ;; esac
             folder=$(basename "$archive" | sed 's/\.zip$//; s/\.tar\.gz$//')
             ls -l "$folder"
+            if [ "$folder" = pingpong-macos-arm64 ]; then
+              test "$(lipo -archs "$folder/pingpong")" = arm64
+              continue
+            fi
             "$folder/pingpong" --version
             "$folder/pingpong" curl -sI https://github.com | head -1
           done
@@ -82,6 +87,20 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 7
+
+  macos-arm64:
+    needs: build
+    runs-on: macos-latest
+    # Without a machine it can't be tried, but that doesn't stop the rest
+    continue-on-error: true
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos
+      - run: |
+          tar -xzf pingpong-macos-arm64.tar.gz
+          pingpong-macos-arm64/pingpong --version
+          pingpong-macos-arm64/pingpong curl -sI https://github.com -o /dev/null
 
   packages:
     needs: build
