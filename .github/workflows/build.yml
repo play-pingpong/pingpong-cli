@@ -1,13 +1,17 @@
-# Builds the programs for all systems and tries each one. It publishes nothing: the files are only at the run
-# itself, and are deleted after a week.
+# Builds the programs and packages for all systems and tries each one. It publishes nothing: the files are only at
+# the run itself, and are deleted after a week. release.yml uses it too.
 name: Build the programs
 
 on:
   workflow_dispatch:
+  workflow_call:
   pull_request:
     paths:
       - .github/workflows/build.yml
       - scripts/**
+      - packaging/**
+      - install.sh
+      - action.yml
 
 permissions:
   contents: read
@@ -79,19 +83,92 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  together:
-    name: All files with their checksums
+  packages:
     needs: build
     runs-on: ubuntu-latest
+    env:
+      NFPM: v2.49.2
+      HOMEBREW_NO_AUTO_UPDATE: 1
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
           path: dist
-      - run: cd dist && sha256sum pingpong-* | tee SHA256SUMS
+      - name: Make the Linux packages, the checksums, and the files for Homebrew and Scoop
+        run: |
+          echo "VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)" >> "$GITHUB_ENV"
+          packaging/packages.sh
+          cp install.sh dist/
+          (cd dist && sha256sum pingpong-* | tee SHA256SUMS)
+      - run: python3 packaging/lists.py "$VERSION" dist/SHA256SUMS lists
+
+      - name: Try the packages on Debian, Fedora, Alpine and Arch
+        run: |
+          try() { docker run --rm -v "$PWD/dist:/dist:ro" "$1" sh -ec "$2 && pingpong --version && pingpong curl -sI https://github.com -o /dev/null"; }
+          try debian:stable-slim 'apt-get install -y -qq /dist/pingpong-linux-x64.deb > /dev/null'
+          try fedora:latest 'rpm -i /dist/pingpong-linux-x64.rpm'
+          try alpine:3 'apk add -q --allow-untrusted /dist/pingpong-linux-x64.apk'
+          try archlinux:latest 'pacman -U --noconfirm /dist/pingpong-linux-x64.pkg.tar.zst > /dev/null'
+
+      - name: Try to install and update with apt
+        run: |
+          sudo apt-get install -y -qq apt-utils > /dev/null
+          export GNUPGHOME=$(mktemp -d)
+          gpg --batch --quiet --passphrase '' --quick-generate-key 'Only for this try' ed25519 sign 1d
+          APT_KEY=$(gpg --batch --armor --export-secret-keys) packaging/apt.sh dist apt
+          docker run --rm -v "$PWD/apt:/apt:ro" debian:stable-slim sh -ec '
+            echo "deb [signed-by=/apt/pingpong.asc] file:///apt stable main" > /etc/apt/sources.list.d/pingpong.list
+            apt-get update -qq && apt-get install -y -qq pingpong > /dev/null && pingpong --version'
+
+      - name: Try the install script
+        run: |
+          (cd dist && python3 -m http.server 8000 --bind 127.0.0.1 > /dev/null 2>&1) &
+          echo "PINGPONG_DOWNLOADS=http://127.0.0.1:8000" >> "$GITHUB_ENV"
+          sleep 2
+          curl -fsSL http://127.0.0.1:8000/install.sh | PINGPONG_DOWNLOADS=http://127.0.0.1:8000 INSTALL_DIR="$RUNNER_TEMP/a folder" sh
+          "$RUNNER_TEMP/a folder/pingpong" --version
+          # Without curl, as in many small images
+          docker run --rm --network host -e PINGPONG_DOWNLOADS=http://127.0.0.1:8000 alpine:3 \
+            sh -ec 'wget -qO- http://127.0.0.1:8000/install.sh | sh && pingpong --version'
+      - name: Try the GitHub Action
+        uses: ./
+      - run: test "$(pingpong --version)" = "pingpong $VERSION"
+
+      - name: Try Homebrew
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew tap-new --no-git try/pingpong > /dev/null
+          folder=$(brew --repository try/pingpong)/Formula
+          mkdir -p "$folder"
+          sed "s#https://github.com/play-pingpong/pingpong-cli/releases/download/v$VERSION#http://127.0.0.1:8000#" lists/Formula/pingpong.rb > "$folder/pingpong.rb"
+          brew install try/pingpong/pingpong
+          brew test try/pingpong/pingpong
+
+      - name: Try the Docker image
+        run: |
+          packaging/docker.sh
+          docker build -q --platform linux/arm64 dist/docker
+          docker build -q --platform linux/amd64 --tag try dist/docker
+          mkdir project
+          echo 'opencollection: 1.0.0' > project/opencollection.yml
+          echo 'http: { method: GET, url: "https://api.lemock.dev/users/1" }' > project/user.yml
+          docker run --rm -v "$PWD/project:/work" try run .
+
       - uses: actions/upload-artifact@v7
         with:
           name: all
-          path: dist/*
+          path: |
+            dist/pingpong-*
+            dist/SHA256SUMS
+            dist/install.sh
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lists
+          path: lists
           if-no-files-found: error
           retention-days: 7

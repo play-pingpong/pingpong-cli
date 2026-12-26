@@ -1,0 +1,21 @@
+# The packages for Debian, Fedora, Alpine and Arch, made with https://nfpm.goreleaser.com by packaging/packages.sh
+name: pingpong
+arch: ${ARCH}
+version: ${VERSION}
+section: utils
+maintainer: 0xdps <0xdps@users.noreply.github.com>
+vendor: 0xlabs.space
+homepage: https://www.playpingpong.app
+license: MIT
+description: Runs the API tests of a PingPong project, and sends requests
+contents:
+  - src: dist/package/pingpong
+    dst: /usr/bin/pingpong
+  - src: dist/package/README.md
+    dst: /usr/share/doc/pingpong/README.md
+  - src: dist/package/CHANGELOG.md
+    dst: /usr/share/doc/pingpong/CHANGELOG.md
+  - src: dist/package/LICENSE
+    dst: /usr/share/doc/pingpong/LICENSE
+  - src: dist/package/THIRD-PARTY-LICENSES.txt
+    dst: /usr/share/doc/pingpong/THIRD-PARTY-LICENSES.txt
