@@ -1,4 +1,4 @@
-//! The paths of the Node CLI, such as `$.users[0].name`, `$.items[-1]` and `$.items[*].id`
+//! Paths to a value in a JSON answer, such as `$.users[0].name`, `$.items[-1]` and `$.items[*].id`
 
 use serde_json::{Value, json};
 

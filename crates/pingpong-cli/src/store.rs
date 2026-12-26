@@ -1,4 +1,4 @@
-//! What stays on this computer between two commands, in the same files as the Node CLI: `~/.config/pingpong/*.json`
+//! What stays on this computer between two commands: `~/.config/pingpong/*.json`
 
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
@@ -31,7 +31,7 @@ pub fn load<T: Default + DeserializeOwned>(name: &str) -> Result<T> {
     let Ok(path) = file(name) else {
         return Ok(T::default());
     };
-    // The Node CLI up to version 2.0.0 made them readable for everyone
+    // They can come from somewhere else, such as a backup, and be readable for everyone
     #[cfg(unix)]
     let _ = fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600));
     match fs::read_to_string(&path) {
@@ -58,7 +58,7 @@ pub fn write<T: Serialize>(path: &str, data: &T) -> Result<()> {
     fs::write(path, text + "\n").map_err(|error| format!("{path}: {error}"))
 }
 
-// shortcut: of two commands that save the same file at the same moment, only the last one counts, as in the Node CLI; lock the file when that happens to someone
+// shortcut: of two commands that save the same file at the same moment, only the last one counts; lock the file when that happens to someone
 pub fn save<T: Serialize>(name: &str, data: &T) -> Result<()> {
     let path = file(name)?;
     let problem = |error: std::io::Error| format!("Can't save {}: {error}", path.display());

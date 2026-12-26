@@ -30,7 +30,7 @@ impl Incoming {
 }
 
 /// Makes the network calls of one run, and keeps its cookies between them
-// shortcut: trusts the public certificate authorities only, as the Node CLI did; use ureq's `platform-verifier` when someone tests a server with a certificate of their company
+// shortcut: trusts the public certificate authorities only; use ureq's `platform-verifier` when someone tests a server with a certificate of their company
 pub struct Client {
     agent: Agent,
     cookies: Option<Mutex<Cookies>>,

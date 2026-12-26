@@ -44,11 +44,11 @@ pingpong-cli/
 
 **The format decides what is right.** How a check behaves, how variables are filled in and what counts as an error is defined in the [specification](https://github.com/play-pingpong/pingpong-format/blob/trunk/SPECIFICATION.md) and its test cases. If the program should behave differently, the change starts there.
 
-**There are two kinds of checks.** Projects use those of the format. The short checks of `send` and `collection`, such as `status == 200`, are the ones of the Node version, so that people can switch without changing their scripts.
+**There are two kinds of checks.** Projects use those of the format. The short checks of `send` and `collection`, such as `status == 200`, are quick to type and compare less strictly: the text `"7"` is equal to the number 7.
 
 **Other programs read the JSON output** of `pingpong run --json` and the exit codes. Adding a field is fine, but changing or removing one breaks them. The test `the_json_output_keeps_its_shape` watches over it.
 
-**Saved data** is in `~/.config/pingpong`, in the same files as in the Node version.
+**Saved data** is in `~/.config/pingpong`, in one JSON file for each kind. Fields that the program doesn't know are kept.
 
 ## Tests
 

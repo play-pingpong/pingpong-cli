@@ -1,4 +1,4 @@
-//! The checks of the Node CLI, such as `status == 200` and `body.user.name contains Ann`. Projects have their own,
+//! The short checks of requests and collections, such as `status == 200` and `body.user.name contains Ann`. Projects have their own,
 //! stricter ones, which `pingpong-core` runs.
 
 use std::cmp::Ordering;
@@ -90,7 +90,8 @@ fn read_value(text: &str) -> Value {
     }
 }
 
-// The Node CLI compared like `==` in JavaScript, where the text "7" is equal to the number 7. Scripts rely on it.
+// These compare like `==` in JavaScript, where the text "7" is equal to the number 7, because nobody writes types
+// in a short check.
 
 fn compare(actual: Option<&Value>, operator: &str, expected: &Value) -> bool {
     let order = order(actual, expected);
