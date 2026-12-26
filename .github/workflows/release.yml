@@ -60,6 +60,14 @@ jobs:
         run: |
           version=${VERSION#v}
           awk -v version="${version%%-*}" '/^## / { is_on = $2 == version; next } is_on' CHANGELOG.md > notes.md
+          cat >> notes.md <<END
+
+          ### Installation
+
+          The [readme]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$VERSION#installation) shows all ways to install it.
+
+          **On a Mac,** use Homebrew or the install script. macOS blocks the file below when a browser downloaded it, until you run \`xattr -d com.apple.quarantine pingpong\`.
+          END
           case $version in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
           gh release create "$VERSION" --verify-tag --title "PingPong CLI $version" --notes-file notes.md "$kind" dist/*
       - name: Let people use the GitHub Action by its main version, such as v1

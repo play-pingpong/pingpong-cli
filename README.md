@@ -7,8 +7,6 @@
 [![Test](https://github.com/play-pingpong/pingpong-cli/actions/workflows/test.yml/badge.svg)](https://github.com/play-pingpong/pingpong-cli/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **Status: in development.** There is no release yet, so you have to [build it from source](#installation). What is described here works today.
-
 ## Why PingPong
 
 PingPong is part of building an API, from day one. It isn't one more testing tool that comes in when the work is done.
@@ -29,16 +27,59 @@ It reads the same project folder as the app and gives the same results, because 
 
 ## Installation
 
-You need [Rust](https://www.rust-lang.org/tools/install) 1.89 or newer.
+**macOS**, with [Homebrew](https://brew.sh):
 
 ```bash
-git clone --recurse-submodules https://github.com/play-pingpong/pingpong-cli.git
-cd pingpong-cli
-cargo install --path crates/pingpong-cli
-pingpong --version
+brew install 0xdps/packages/pingpong
 ```
 
-This installs `pingpong` in `~/.cargo/bin`.
+**Linux and macOS**, with the install script. It checks the download and doesn't need `sudo`:
+
+```bash
+curl -fsSL https://github.com/play-pingpong/pingpong-cli/releases/latest/download/install.sh | sh
+```
+
+**Windows**, with [Scoop](https://scoop.sh):
+
+```powershell
+scoop bucket add 0xdps https://github.com/0xdps/scoop-bucket
+scoop install pingpong
+```
+
+**Debian and Ubuntu**, with updates through `apt`:
+
+```bash
+sudo mkdir -p /etc/apt/keyrings
+sudo curl -fsSL https://play-pingpong.github.io/pingpong-cli/pingpong.asc -o /etc/apt/keyrings/pingpong.asc
+echo "deb [signed-by=/etc/apt/keyrings/pingpong.asc] https://play-pingpong.github.io/pingpong-cli stable main" | sudo tee /etc/apt/sources.list.d/pingpong.list
+sudo apt update && sudo apt install pingpong
+```
+
+**Docker**, with your project in the current folder:
+
+```bash
+docker run --rm -v "$PWD:/work" ghcr.io/play-pingpong/pingpong run my-api
+```
+
+In **GitHub Actions**, use the [action](#using-it-in-ci).
+
+To update, run the install script again, or use `brew upgrade`, `scoop update pingpong` or `apt upgrade`.
+
+### Downloading a file
+
+All files are at the [newest release](https://github.com/play-pingpong/pingpong-cli/releases/latest). The ones with `x64` are for Intel and AMD, and the ones with `arm64` for ARM and Apple chips.
+
+| System | File | Install it with |
+|---|---|---|
+| Fedora, Red Hat | `.rpm` | `sudo dnf install ./pingpong-linux-x64.rpm` |
+| Alpine | `.apk` | `apk add --allow-untrusted pingpong-linux-x64.apk` |
+| Arch | `.pkg.tar.zst` | `sudo pacman -U pingpong-linux-x64.pkg.tar.zst` |
+| Any Linux, macOS | `.tar.gz` | Unpack it, and move `pingpong` into a folder of your `PATH` |
+| Windows | `.zip` | Unpack it, and move `pingpong.exe` into a folder of your `PATH` |
+
+**On a Mac,** macOS blocks the program when you downloaded it with a browser, because it isn't signed with an Apple account. Allow it once with `xattr -d com.apple.quarantine pingpong`. With Homebrew or the install script, you don't need this.
+
+To build the program yourself, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Get started
 
@@ -105,13 +146,16 @@ The environment you choose can be one that the workspace shares, one of a collec
 
 ### Using it in CI
 
-The program ends with an [exit code](#exit-codes) other than 0 as soon as something fails, so the job stops:
+The program ends with an [exit code](#exit-codes) other than 0 as soon as something fails, so the job stops. In GitHub Actions:
 
 ```yaml
+- uses: play-pingpong/pingpong-cli@v1
 - run: pingpong run my-api --env staging
   env:
     PINGPONG_SECRET_password: ${{ secrets.API_PASSWORD }}
 ```
+
+`v1` is the newest version that starts with 1. To stay on one version, write `pingpong-cli@v1.0.0`. In other pipelines, use the [install script or the Docker image](#installation).
 
 ### JSON output
 
