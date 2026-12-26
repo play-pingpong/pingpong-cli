@@ -1,0 +1,42 @@
+# Updates the folder on GitHub Pages that Debian and Ubuntu install from. The release starts it, and it can be
+# repeated by hand. It runs on trunk, because only that may publish to GitHub Pages.
+name: Update the packages for apt
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A version that is released on GitHub, such as 1.0.0
+        required: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency: pages
+
+jobs:
+  apt:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: gh release download "v$VERSION" --pattern 'pingpong-linux-*.deb' --dir dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+      - run: |
+          sudo apt-get install -y -qq apt-utils > /dev/null
+          packaging/apt.sh dist site
+        env:
+          APT_KEY: ${{ secrets.APT_KEY }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5
