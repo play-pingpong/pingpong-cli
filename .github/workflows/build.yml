@@ -1,17 +1,10 @@
-# Builds the programs and packages for all systems and tries each one. It publishes nothing: the files are only at
-# the run itself, and are deleted after a week. release.yml uses it too.
+# Tests and builds the program on all systems, makes the packages and tries each one. It publishes nothing: the
+# files are only at the run itself, and are deleted after a week. Every release uses it, and it can be started by hand.
 name: Build the programs
 
 on:
   workflow_dispatch:
   workflow_call:
-  pull_request:
-    paths:
-      - .github/workflows/build.yml
-      - scripts/**
-      - packaging/**
-      - install.sh
-      - action.yml
 
 permissions:
   contents: read
@@ -48,8 +41,10 @@ jobs:
       CC_x86_64_unknown_linux_musl: musl-gcc
       CC_aarch64_unknown_linux_musl: musl-gcc
     steps:
+      # The submodule has the test cases of the format
       - uses: actions/checkout@v7
         with:
+          submodules: true
           persist-credentials: false
       - name: Get Rust for all systems of this job
         run: |
@@ -59,6 +54,7 @@ jobs:
       - name: Get the C compiler for programs that run on every Linux
         if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+      - run: cargo test --locked
       - name: Build and pack
         run: for pair in $TARGETS; do scripts/pack.sh "${pair%=*}" "${pair#*=}"; done
       - name: Unpack and try
@@ -91,7 +87,7 @@ jobs:
   macos-arm64:
     needs: build
     # Not in a release, which starts with a pushed tag: when GitHub has no machine, it cancels this job, and that
-    # would stop everything after it. The pull request before a release tries it.
+    # would stop everything after it. Starting this workflow by hand tries it.
     if: ${{ github.event_name != 'push' }}
     runs-on: macos-latest
     steps:

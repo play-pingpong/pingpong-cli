@@ -57,13 +57,13 @@ pingpong-cli/
 - every test case of the project format against the engine
 - the finished program against a local server, with a temporary home folder, so your own data isn't touched
 
-GitHub runs the tests on Linux, macOS and Windows for each pull request, and checks the format and the lints.
+For each pull request, GitHub runs the tests on Linux, and checks the format and the lints. Linux, macOS and Windows all run them in a release, before anything is published.
 
 ## Programs and packages
 
-The workflow [Build the programs](.github/workflows/build.yml) builds the program for Linux, macOS and Windows, and makes everything from it that people can install: packages for Debian, Fedora, Alpine and Arch, a Docker image, and the files for Homebrew and Scoop. It installs and starts each of them on a real system, apart from Scoop. On Linux, everything is linked into the program, so it doesn't matter which distribution it runs on.
+The workflow [Build the programs](.github/workflows/build.yml) tests and builds the program for Linux, macOS and Windows, and makes everything from it that people can install: packages for Debian, Fedora, Alpine and Arch, a Docker image, and the files for Homebrew and Scoop. It installs and starts each of them on a real system, apart from Scoop. On Linux, everything is linked into the program, so it doesn't matter which distribution it runs on.
 
-The workflow publishes nothing. You find the files at the run itself, where they are deleted after a week. Start it by hand on GitHub under **Actions**. It also runs for pull requests that change something about it.
+The workflow publishes nothing. You find the files at the run itself, where they are deleted after a week. Every release uses it. When you change something about the packages, start it by hand on GitHub under **Actions** and choose your branch.
 
 To pack the program for your own system, run for example `scripts/pack.sh aarch64-apple-darwin macos-arm64`. The result is in `dist/`.
 
