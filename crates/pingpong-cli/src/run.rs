@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use clap::Args;
 use pingpong_core::{
@@ -10,6 +11,7 @@ use pingpong_core::{
 };
 use serde_json::{Value, json};
 
+use crate::waiting::wait;
 use crate::{GRAY, GREEN, RED, RESET, YELLOW, client, print, shorten};
 
 #[derive(Args)]
@@ -139,22 +141,31 @@ impl Results {
         for suite in suites {
             // Each run starts without cookies
             let client = client(None, Some(Cookies::default()))?;
+            let parts = [collection.map(|(path, _)| path), suite];
+            let name = parts.into_iter().flatten().collect::<Vec<_>>().join("/");
+            let sent = AtomicU64::new(0);
             let options = Options {
                 environment: environment.clone(),
                 workspace,
                 secret: &|name| env::var(secret_variable(name)).ok(),
-                send: &|request| client.send(request),
+                send: &|request| {
+                    sent.fetch_add(1, Relaxed);
+                    client.send(request)
+                },
                 read_file: &|path| read_file(folder, path),
             };
-            let result = match suite {
+            let place = match suite {
+                Some(_) => format!(" of {name}"),
+                None => String::new(),
+            };
+            let what = || format!("Request {}{place}", sent.load(Relaxed));
+            let result = wait(&what, || match suite {
                 Some(suite) => run_suite(project, suite, options),
                 None => run_all(project, options),
-            };
+            });
             let result = match result {
                 Ok(result) => result,
                 Err(problem) => {
-                    let parts = [collection.map(|(path, _)| path), suite];
-                    let name = parts.into_iter().flatten().collect::<Vec<_>>().join("/");
                     self.report(
                         if name.is_empty() {
                             "All requests"

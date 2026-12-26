@@ -13,6 +13,7 @@ use regex::Regex;
 
 use crate::config::Settings;
 use crate::send::{describe, print_body, read_part, send_one};
+use crate::waiting::wait;
 use crate::{RESET, USER_AGENT, YELLOW, history};
 
 #[derive(Args)]
@@ -147,7 +148,12 @@ pub fn run(arguments: Arguments) -> Result<bool> {
         None,
         command.has("insecure"),
     )?;
-    let (answer, milliseconds) = send_one(&client, &request)?;
+    let send = || send_one(&client, &request);
+    let (answer, milliseconds) = if command.has("silent") {
+        send()?
+    } else {
+        wait(&|| "Sending".into(), send)?
+    };
     if !command.has("silent") || command.has("verbose") {
         let _ = anstream::stderr()
             .write_all(describe(&answer, milliseconds, command.has("verbose")).as_bytes());

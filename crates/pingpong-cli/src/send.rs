@@ -18,6 +18,7 @@ use crate::checks::check;
 use crate::config::Settings;
 use crate::env::{Environments, Variables};
 use crate::json_path::extract;
+use crate::waiting::wait;
 use crate::{GRAY, GREEN, RED, RESET, YELLOW, client, color_of, cookies, history, print, shorten};
 
 #[derive(Args, Default)]
@@ -97,7 +98,7 @@ pub fn send(arguments: Arguments) -> Result<bool> {
         return send_many(&arguments, &request, &cookies);
     }
     let client = client(arguments.proxy.as_deref(), cookies.clone())?;
-    let (answer, milliseconds) = send_one(&client, &request)?;
+    let (answer, milliseconds) = wait(&|| "Sending".into(), || send_one(&client, &request))?;
     let _ = anstream::stderr()
         .write_all(describe(&answer, milliseconds, arguments.show_headers).as_bytes());
 
@@ -420,23 +421,26 @@ fn pick(answer: &Incoming, path: &str) -> Result<()> {
 }
 
 fn send_many(arguments: &Arguments, request: &Outgoing, cookies: &Option<Cookies>) -> Result<bool> {
-    let results: Vec<Result<(Incoming, u64)>> = thread::scope(|scope| {
-        // Each has its own connection and the same cookies
-        let send = || {
-            send_one(
-                &client(arguments.proxy.as_deref(), cookies.clone())?,
-                request,
-            )
-        };
-        let start = |_| thread::Builder::new().spawn_scoped(scope, send);
-        let started: Vec<_> = (0..arguments.concurrent).map(start).collect();
-        let finish = |thread: std::io::Result<thread::ScopedJoinHandle<_>>| match thread {
-            Ok(thread) => thread
-                .join()
-                .unwrap_or_else(|_| Err("Sending it crashed".into())),
-            Err(error) => Err(format!("Can't send that many at once: {error}")),
-        };
-        started.into_iter().map(finish).collect()
+    let what = || format!("Sending {} requests", arguments.concurrent);
+    let results: Vec<Result<(Incoming, u64)>> = wait(&what, || {
+        thread::scope(|scope| {
+            // Each has its own connection and the same cookies
+            let send = || {
+                send_one(
+                    &client(arguments.proxy.as_deref(), cookies.clone())?,
+                    request,
+                )
+            };
+            let start = |_| thread::Builder::new().spawn_scoped(scope, send);
+            let started: Vec<_> = (0..arguments.concurrent).map(start).collect();
+            let finish = |thread: std::io::Result<thread::ScopedJoinHandle<_>>| match thread {
+                Ok(thread) => thread
+                    .join()
+                    .unwrap_or_else(|_| Err("Sending it crashed".into())),
+                Err(error) => Err(format!("Can't send that many at once: {error}")),
+            };
+            started.into_iter().map(finish).collect()
+        })
     });
     let answers: Vec<&(Incoming, u64)> = results.iter().flatten().collect();
     let mut is_passed = answers.len() == results.len();
