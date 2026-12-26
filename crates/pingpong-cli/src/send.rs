@@ -20,7 +20,7 @@ use crate::env::{Environments, Variables};
 use crate::json_path::extract;
 use crate::{GRAY, GREEN, RED, RESET, YELLOW, client, color_of, cookies, history, print, shorten};
 
-#[derive(Args)]
+#[derive(Args, Default)]
 pub struct Arguments {
     /// GET, POST or any other method
     method: String,
@@ -67,6 +67,18 @@ pub struct Arguments {
     /// Don't keep the request in the history, nor the values of --extract
     #[arg(long)]
     no_save: bool,
+}
+
+impl Arguments {
+    pub fn new(method: String, url: String, headers: Vec<String>, data: Option<String>) -> Self {
+        Arguments {
+            method,
+            url,
+            headers,
+            data,
+            ..Arguments::default()
+        }
+    }
 }
 
 /// Any answer is a success, also a 404, unless a check fails. The answer goes to stdout and everything about it
@@ -155,11 +167,11 @@ pub fn print_checks(checks: &[String], answer: &Incoming, milliseconds: u64) -> 
 /// Where to find a value in an answer
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Extract {
-    name: String,
+    pub name: String,
     /// `json`, `header` or `regex`
     #[serde(rename = "type")]
     kind: String,
-    path: String,
+    pub path: String,
 }
 
 /// Reads `name=$.path`
@@ -186,14 +198,11 @@ pub fn parse_extracts(texts: &[String]) -> Result<Vec<Extract>> {
     texts.iter().map(parse).collect()
 }
 
-/// Shows the values, and gives the ones that are there
-pub fn print_extracts(extracts: &[Extract], answer: &Incoming) -> Result<Vec<(String, Value)>> {
-    let body = answer.text();
-    let data = parse_json(&body);
-    let mut values = Vec::new();
-    for Extract { name, kind, path } in extracts {
-        let found = match kind.as_str() {
-            "json" => data.as_ref().and_then(|data| extract(data, path)),
+impl Extract {
+    pub fn find(&self, answer: &Incoming) -> Result<Option<Value>> {
+        let path = &self.path;
+        Ok(match self.kind.as_str() {
+            "json" => parse_json(&answer.text()).and_then(|data| extract(&data, path)),
             "header" => answer
                 .headers
                 .iter()
@@ -202,9 +211,9 @@ pub fn print_extracts(extracts: &[Extract], answer: &Incoming) -> Result<Vec<(St
             "regex" => {
                 let pattern = Regex::new(path)
                     .map_err(|_| format!("Unsupported regular expression: {path}"))?;
-                let found = pattern.captures(&body);
+                let body = answer.text();
                 // The part in brackets, or else everything
-                found.and_then(|found| {
+                pattern.captures(&body).and_then(|found| {
                     found
                         .get(1)
                         .filter(|part| !part.is_empty())
@@ -212,8 +221,17 @@ pub fn print_extracts(extracts: &[Extract], answer: &Incoming) -> Result<Vec<(St
                         .map(|part| json!(part.as_str()))
                 })
             }
-            _ => return Err(format!("Can't find a value by {kind}")),
-        };
+            kind => return Err(format!("Can't find a value by {kind}")),
+        })
+    }
+}
+
+/// Shows the values, and gives the ones that are there
+pub fn print_extracts(extracts: &[Extract], answer: &Incoming) -> Result<Vec<(String, Value)>> {
+    let mut values = Vec::new();
+    for entry in extracts {
+        let Extract { name, path, .. } = entry;
+        let found = entry.find(answer)?;
         let line = match &found {
             Some(value) => format!("{GREEN}✓{RESET} {name} = {}\n", shorten(Some(value))),
             None => format!("{RED}✗ There is no {path} in the answer for {name}{RESET}\n"),

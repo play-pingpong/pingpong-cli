@@ -64,6 +64,13 @@ impl Client {
         self.cookies.as_ref().map(|cookies| lock(cookies).clone())
     }
 
+    /// Starts again without cookies, but keeps the connections
+    pub fn forget_cookies(&self) {
+        if let Some(cookies) = &self.cookies {
+            *lock(cookies) = Cookies::default();
+        }
+    }
+
     /// Fails only when there is no answer. A 404 is one.
     pub fn send(&self, request: &Outgoing) -> Result<Incoming> {
         let deadline =
