@@ -80,7 +80,7 @@ The workflow [Release](.github/workflows/release.yml) does the rest. It stops be
 | GitHub | The programs, the packages, their checksums and the install script. `v1` moves to the new version, for people who use the GitHub Action. |
 | `ghcr.io/play-pingpong/pingpong` | The Docker image |
 | [0xdps/homebrew-packages](https://github.com/0xdps/homebrew-packages) and [0xdps/scoop-bucket](https://github.com/0xdps/scoop-bucket) | The new version for Homebrew and Scoop, through a pull request that is merged right away |
-| GitHub Pages of this repository | The folder that Debian and Ubuntu install and update from |
+| GitHub Pages of this repository | The folder that Debian and Ubuntu install and update from. The release starts the workflow [Update the packages for apt](.github/workflows/apt.yml) for it, which you can also start by hand. |
 
 **To try a release first,** use a version such as `1.0.0-rc.1`. It only goes to GitHub, marked as a pre-release, and to Docker. Nobody gets it by updating.
 

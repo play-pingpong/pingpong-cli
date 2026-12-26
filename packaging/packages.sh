@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+VERSION=${VERSION/-rc./-rc} # Alpine doesn't accept 1.0.0_rc.1
 
 for pair in x64=amd64 arm64=arm64; do
   name=pingpong-linux-${pair%=*}
