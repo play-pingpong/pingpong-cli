@@ -38,7 +38,7 @@ cargo install --path crates/pingpong-cli
 pingpong --version
 ```
 
-This installs `pingpong` in `~/.cargo/bin`. The Node version has the same name. If both are installed, the first one in your `PATH` is used.
+This installs `pingpong` in `~/.cargo/bin`.
 
 ## Get started
 
@@ -226,7 +226,7 @@ pingpong send GET https://api.lemock.dev/users/1 -a "status == 200" "time < 2000
 | `header.content-type` | A header, with the value in quotes: `header.content-type contains "json"` |
 | `body.user.name`, `body.items[0].id`, `body.items.length` | A value in a JSON answer |
 
-Besides the comparisons, headers and values also have `contains`, `startsWith`, `endsWith` and `exists`. These are the checks of the Node CLI. Projects have [their own](https://github.com/play-pingpong/pingpong-format/blob/trunk/SPECIFICATION.md#assertions), which are stricter: there, the text `"7"` isn't equal to the number 7.
+Besides the comparisons, headers and values also have `contains`, `startsWith`, `endsWith` and `exists`. Projects have [their own](https://github.com/play-pingpong/pingpong-format/blob/trunk/SPECIFICATION.md#assertions), which are stricter: there, the text `"7"` isn't equal to the number 7.
 
 ## Environments
 
@@ -340,11 +340,10 @@ With `collection:run --load`, `-n` is how often the collection runs (10 by defau
 | `defaultTimeout` | 30000 | Milliseconds that `send` waits for an answer |
 | `maxHistoryItems` | 100 | How many requests the history keeps |
 | `autoSaveHistory` | true | Whether `send` adds to the history |
-| `theme` | dark | Has no effect. The Node CLI has it too. |
 
 ## Stored data
 
-Environments, cookies, history, collections and settings are files in `~/.config/pingpong`, the same ones that the Node CLI uses. Only you can read them, but they aren't encrypted, and the history has headers and bodies as they were sent, with tokens and passwords. Use `--no-save` for requests that shouldn't be written down. Files that you export get the usual permissions of new files, so others on the computer may be able to read them.
+Environments, cookies, history, collections and settings are files in `~/.config/pingpong`. Only you can read them, but they aren't encrypted, and the history has headers and bodies as they were sent, with tokens and passwords. Use `--no-save` for requests that shouldn't be written down. Files that you export get the usual permissions of new files, so others on the computer may be able to read them.
 
 ## Exit codes
 
@@ -362,8 +361,6 @@ These things don't work yet:
 - **Private certificates:** servers whose certificate only your company trusts can't be reached.
 
 ## The PingPong family
-
-The [command line for Node.js](https://www.npmjs.com/package/@pingpong-js/cli) is the predecessor of this program. It is available on npm, but can't run projects.
 
 Every product can be used on its own. The web app, the command line and Core all work with the same projects.
 

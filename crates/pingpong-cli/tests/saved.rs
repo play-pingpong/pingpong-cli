@@ -154,7 +154,7 @@ fn settings_change_what_send_does() {
     let (server, home) = (Server::start(), Folder::new(&[]));
     assert_eq!(
         run(&home, &["config"]),
-        "defaultTimeout=30000\nmaxHistoryItems=100\ntheme=dark\nautoSaveHistory=true\n"
+        "defaultTimeout=30000\nmaxHistoryItems=100\nautoSaveHistory=true\n"
     );
     let slow = format!("{}/slow", server.url);
     run(&home, &["config", "--set", "defaultTimeout=200"]);
@@ -250,7 +250,7 @@ fn only_the_person_can_read_what_is_saved() {
                 0o600,
                 "{file:?}"
             );
-            // As the Node CLI saved them up to version 2.0.0
+            // As if they came from a backup
             fs::set_permissions(&file, PermissionsExt::from_mode(0o666)).unwrap();
         }
     };

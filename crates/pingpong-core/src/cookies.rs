@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use time::{Duration, OffsetDateTime};
 use url::{Host, Url};
 
-/// Cookies by the domain they are for, in the shape in which the Node CLI and the web app keep them. It decides
+/// Cookies by the domain they are for, in the shape in which they are saved. It decides
 /// like a browser which request gets which.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 pub struct Cookies(pub BTreeMap<String, Vec<Cookie>>);

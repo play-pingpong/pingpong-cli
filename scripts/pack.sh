@@ -9,7 +9,7 @@ name=pingpong-$2
 cargo build --release --locked --package pingpong-cli --target "$target"
 rm -rf "dist/$name"
 mkdir -p "dist/$name"
-cp README.md LICENSE "dist/$name/"
+cp README.md CHANGELOG.md LICENSE "dist/$name/"
 # Not on every system python3 is the name
 "$(command -v python3 || command -v python)" scripts/licenses.py "$target" > "dist/$name/THIRD-PARTY-LICENSES.txt"
 

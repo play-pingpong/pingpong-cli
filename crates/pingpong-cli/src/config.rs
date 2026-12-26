@@ -24,8 +24,6 @@ pub struct Settings {
     /// Milliseconds
     pub default_timeout: u64,
     pub max_history_items: usize,
-    /// Has no effect, but the Node CLI has it too
-    theme: String,
     pub auto_save_history: bool,
     #[serde(flatten)]
     other: Map<String, Value>,
@@ -36,7 +34,6 @@ impl Default for Settings {
         Settings {
             default_timeout: 30000,
             max_history_items: 100,
-            theme: "dark".into(),
             auto_save_history: true,
             other: Map::new(),
         }

@@ -1,4 +1,4 @@
-//! The collections of this computer, as the Node CLI saves them. A PingPong project is a folder instead, for `run`.
+//! The collections of this computer. A PingPong project is a folder instead, for `run`.
 
 use std::collections::BTreeMap;
 use std::hash::{BuildHasher, Hasher, RandomState};
@@ -514,7 +514,7 @@ fn send_saved(
     })
 }
 
-/// Up to version 1.1.2, the Node CLI kept `name=$.path` as text
+/// In a file written by hand, it can also be the short form `name=$.path`
 fn read_extract(entry: Value) -> Result<Extract> {
     match entry {
         Value::String(text) => Ok(parse_extracts(&[text])?.remove(0)),

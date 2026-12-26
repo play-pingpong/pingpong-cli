@@ -162,7 +162,7 @@ fn a_value_is_kept_for_the_next_command() {
 }
 
 #[test]
-fn the_file_of_the_node_cli_is_used_and_nothing_in_it_is_lost() {
+fn what_else_is_in_the_file_is_not_lost() {
     let text = "{\n\t\"environments\": {\n\t\t\"dev\": {\n\t\t\t\"name\": \"dev\",\n\t\t\t\"variables\": { \"z\": \"1\", \"a\": 2 },\n\t\t\t\"color\": \"red\"\n\t\t}\n\t},\n\t\"active\": \"dev\",\n\t\"more\": [1]\n}";
     let home = Folder::new(&[(FILE, text)]);
     all(&home, &[&["env:set", "dev", "b", "3"]]);

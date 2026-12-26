@@ -184,7 +184,7 @@ fn collections_are_exported_imported_and_deleted() {
 }
 
 #[test]
-fn collections_of_the_node_cli_work_and_nothing_in_them_is_lost() {
+fn what_else_is_in_a_collection_is_not_lost() {
     let server = Server::start();
     let requests = json!([
         { "id": "a", "name": "a", "method": "GET", "url": "/login", "extracts": ["token=$.token", { "name": "cookie", "type": "header", "path": "Set-Cookie" }], "color": "red" },

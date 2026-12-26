@@ -33,7 +33,7 @@ struct History {
 }
 
 /// Adds a request with its answer. Of uploaded files only their names are kept, in `files`.
-// shortcut: reads and writes the whole history each time, as the Node CLI does; use one file for each request when large answers make `send` slow
+// shortcut: reads and writes the whole history each time; use one file for each request when large answers make `send` slow
 pub fn add(
     settings: &Settings,
     request: &Outgoing,
