@@ -1,0 +1,154 @@
+# Publishes a version everywhere, when its tag is pushed: v1.0.0, or v1.0.0-rc.1 for a trial. A trial only goes to
+# GitHub and to Docker, so nobody gets it by updating. See DEVELOPMENT.md.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+
+env:
+  # Has a - in it when it is a trial
+  VERSION: ${{ github.ref_name }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The tag, the program and the release notes have to fit together
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+          [ "$VERSION" = "v$version" ] || { echo "The tag is $VERSION, but the program is $version"; exit 1; }
+          grep -q "^## ${version%%-*} " CHANGELOG.md || { echo "CHANGELOG.md says nothing about ${version%%-*}"; exit 1; }
+          if [ "$version" = "${version%%-*}" ] && grep -q "^## $version .*not released" CHANGELOG.md; then
+            echo "CHANGELOG.md still says that $version isn't released"
+            exit 1
+          fi
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml
+
+  github:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: all
+          path: dist
+      - name: Publish the files
+        run: |
+          version=${VERSION#v}
+          awk -v version="${version%%-*}" '/^## / { is_on = $2 == version; next } is_on' CHANGELOG.md > notes.md
+          case $version in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
+          gh release create "$VERSION" --verify-tag --title "PingPong CLI $version" --notes-file notes.md "$kind" dist/*
+      - name: Let people use the GitHub Action by its main version, such as v1
+        if: ${{ !contains(github.ref_name, '-') }}
+        run: |
+          git tag --force "${VERSION%%.*}"
+          git push --force origin "${VERSION%%.*}"
+
+  docker:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: all
+          path: dist
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish the image
+        run: |
+          packaging/docker.sh
+          version=${VERSION#v}
+          image=ghcr.io/play-pingpong/pingpong
+          tags=(--tag "$image:$version")
+          case $version in *-*) ;; *) tags+=(--tag "$image:${version%.*}" --tag "$image:${version%%.*}" --tag "$image:latest") ;; esac
+          docker buildx build --push --platform linux/amd64,linux/arm64 "${tags[@]}" \
+            --label org.opencontainers.image.source=https://github.com/play-pingpong/pingpong-cli \
+            --label org.opencontainers.image.version="$version" \
+            --label org.opencontainers.image.licenses=MIT \
+            dist/docker
+
+  # Both lists only take changes through pull requests, and need nobody else to approve them
+  homebrew-and-scoop:
+    if: ${{ !contains(github.ref_name, '-') }}
+    needs: github
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.LISTS_TOKEN }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: lists
+          path: lists
+      - run: |
+          gh auth setup-git
+          git config --global user.name "PingPong release"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for pair in homebrew-packages=Formula/pingpong.rb scoop-bucket=bucket/pingpong.json; do
+            repo=${pair%=*} file=${pair#*=}
+            git clone -q --depth 1 "https://github.com/0xdps/$repo.git"
+            mkdir -p "$repo/$(dirname "$file")"
+            cp "lists/$file" "$repo/$file"
+            (
+              cd "$repo"
+              git add "$file"
+              git diff --cached --quiet && exit 0
+              git switch -q -c "pingpong-$VERSION"
+              git commit -q -m "PingPong CLI ${VERSION#v}"
+              git push -q origin "pingpong-$VERSION"
+              gh pr create --title "PingPong CLI ${VERSION#v}" --body "From https://github.com/play-pingpong/pingpong-cli/releases/tag/$VERSION"
+              gh pr merge --merge --delete-branch
+            )
+          done
+
+  apt:
+    if: ${{ !contains(github.ref_name, '-') }}
+    needs: github
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: all
+          path: dist
+      - run: sudo apt-get install -y -qq apt-utils > /dev/null && packaging/apt.sh dist site
+        env:
+          APT_KEY: ${{ secrets.APT_KEY }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

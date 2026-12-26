@@ -215,6 +215,22 @@ fn the_output_is_the_one_of_curl() {
         "{about}"
     );
     assert!(fs::read_to_string(&file).unwrap().contains("t-1"));
+    // The headers go to the same place
+    assert_eq!(run(&["-sI", "-o", &file, &to("/")]).1, "");
+    let head = fs::read_to_string(&file).unwrap();
+    assert!(
+        head.starts_with("HTTP/1.1 200 OK\r\n") && head.ends_with("\r\n\r\n"),
+        "{head}"
+    );
+    run(&["-si", "-o", &file, &to("/login")]);
+    let all = fs::read_to_string(&file).unwrap();
+    assert!(
+        all.starts_with("HTTP/1.1 200 OK\r\n") && all.contains("t-1"),
+        "{all}"
+    );
+    fs::remove_file(&file).unwrap();
+    assert_eq!(run(&["-sf", "-o", &file, &to("/missing")]).0, 1);
+    assert!(!home.0.join("saved.json").exists());
 }
 
 #[test]

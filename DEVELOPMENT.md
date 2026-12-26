@@ -59,13 +59,32 @@ pingpong-cli/
 
 GitHub runs the tests on Linux, macOS and Windows for each pull request, and checks the format and the lints.
 
-## Programs for all systems
+## Programs and packages
 
-The workflow [Build the programs](.github/workflows/build.yml) builds the program for Linux, macOS and Windows, packs it together with the licenses of the packages it contains, and starts each one to see that it works. On Linux, everything is linked into the program, so it doesn't matter which distribution it runs on.
+The workflow [Build the programs](.github/workflows/build.yml) builds the program for Linux, macOS and Windows, and makes everything from it that people can install: packages for Debian, Fedora, Alpine and Arch, a Docker image, and the files for Homebrew and Scoop. It installs and starts each of them on a real system, apart from Scoop. On Linux, everything is linked into the program, so it doesn't matter which distribution it runs on.
 
-The workflow publishes nothing. You find the files at the run itself, where they are deleted after a week. Start it by hand on GitHub under **Actions**. It also runs for pull requests that change it or the scripts.
+The workflow publishes nothing. You find the files at the run itself, where they are deleted after a week. Start it by hand on GitHub under **Actions**. It also runs for pull requests that change something about it.
 
 To pack the program for your own system, run for example `scripts/pack.sh aarch64-apple-darwin macos-arm64`. The result is in `dist/`.
+
+## Releasing a version
+
+1. Set the version in `Cargo.toml` and run `cargo check`, which updates `Cargo.lock`.
+2. Describe the changes in `CHANGELOG.md`, with the version and the date as the heading. This text becomes the release notes.
+3. When both are in `trunk`, push the tag: `git tag v1.0.0 && git push origin v1.0.0`.
+
+The workflow [Release](.github/workflows/release.yml) does the rest. It stops before it builds anything if the tag, the program and the changelog don't fit together, and publishes only when all packages work:
+
+| Where | What |
+|---|---|
+| GitHub | The programs, the packages, their checksums and the install script. `v1` moves to the new version, for people who use the GitHub Action. |
+| `ghcr.io/play-pingpong/pingpong` | The Docker image |
+| [0xdps/homebrew-packages](https://github.com/0xdps/homebrew-packages) and [0xdps/scoop-bucket](https://github.com/0xdps/scoop-bucket) | The new version for Homebrew and Scoop, through a pull request that is merged right away |
+| GitHub Pages of this repository | The folder that Debian and Ubuntu install and update from |
+
+**To try a release first,** use a version such as `1.0.0-rc.1`. It only goes to GitHub, marked as a pre-release, and to Docker. Nobody gets it by updating.
+
+The release needs two secrets of the repository: `LISTS_TOKEN`, a token that may change the two lists for Homebrew and Scoop, and `APT_KEY`, the private key that signs the folder for Debian and Ubuntu.
 
 ## Contributing
 
