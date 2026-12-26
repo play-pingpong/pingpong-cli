@@ -1,6 +1,7 @@
 //! Reads the command, lets `pingpong-core` do the work, and prints what came out
 
 mod checks;
+mod collection;
 mod config;
 mod cookies;
 mod env;
@@ -32,6 +33,8 @@ enum Command {
     /// Run a PingPong project, or one of its suites
     Run(run::Arguments),
     #[command(flatten)]
+    Collection(collection::Command),
+    #[command(flatten)]
     Env(env::Command),
     #[command(flatten)]
     Cookies(cookies::Command),
@@ -47,6 +50,7 @@ fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Send(arguments) => send::send(arguments),
         Command::Run(arguments) => run::run(arguments),
+        Command::Collection(command) => collection::run(command),
         Command::Env(command) => env::run(command),
         Command::Cookies(command) => cookies::run(command),
         Command::History(arguments) => history::run(arguments),

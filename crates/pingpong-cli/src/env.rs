@@ -76,17 +76,56 @@ impl Environments {
         self.environments.get_mut(self.active.as_deref()?)
     }
 
-    /// Fills in the variables of the active environment: `{{NAME}}`, `${NAME}` and `$NAME`. Values stay as they are,
-    /// also when they look like a variable. An unknown name is an error, except for `$NAME`, because that is often
-    /// just text, as in GraphQL.
+    /// The variables of an environment, or of the one in use when none is named
+    pub fn variables(&self, name: Option<&str>) -> Result<Variables> {
+        let environment = match name {
+            Some(name) => Some(
+                self.environments
+                    .get(name)
+                    .ok_or_else(|| format!("There is no environment '{name}'"))?,
+            ),
+            None => self
+                .active
+                .as_ref()
+                .and_then(|name| self.environments.get(name)),
+        };
+        Ok(Variables {
+            values: environment
+                .map(|environment| environment.variables.clone())
+                .unwrap_or_default(),
+            environment: environment.map(|environment| environment.name.clone()),
+        })
+    }
+
+    /// Keeps values for the next command. Gives the name of the environment, if one is in use.
+    pub fn keep(&mut self, values: Vec<(String, Value)>) -> Result<Option<String>> {
+        let Some(environment) = self.active() else {
+            return Ok(None);
+        };
+        environment.variables.extend(
+            values
+                .into_iter()
+                .map(|(name, value)| (name, json!(as_text(&value)))),
+        );
+        let name = environment.name.clone();
+        self.save()?;
+        Ok(Some(name))
+    }
+}
+
+pub struct Variables {
+    pub values: Map<String, Value>,
+    /// Where they come from
+    environment: Option<String>,
+}
+
+impl Variables {
+    /// Fills in `{{NAME}}`, `${NAME}` and `$NAME`. Values stay as they are, also when they look like a variable.
+    /// An unknown name is an error, except for `$NAME`, because that is often just text, as in GraphQL.
     pub fn fill(&self, text: &str) -> Result<String> {
         static VARIABLE: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(r"\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}|\$\{([A-Za-z0-9_.-]+)\}|\$([A-Za-z_][A-Za-z0-9_]*)").unwrap()
         });
-        let active = self
-            .active
-            .as_ref()
-            .and_then(|name| self.environments.get(name));
         let mut filled = String::new();
         let mut end = 0;
         for found in VARIABLE.captures_iter(text) {
@@ -99,31 +138,21 @@ impl Environments {
                 .or(found.get(2))
                 .or(bare)
                 .map_or("", |name| name.as_str());
-            match active.and_then(|environment| environment.variables.get(name)) {
+            match self.values.get(name) {
                 Some(value) => filled += &as_text(value),
                 None if bare.is_some() => filled += place.as_str(),
                 None => {
-                    let place = active.map_or("no environment is in use".into(), |environment| {
-                        format!("it isn't in '{}'", environment.name)
-                    });
+                    let place = self
+                        .environment
+                        .as_ref()
+                        .map_or("no environment is in use".into(), |name| {
+                            format!("it isn't in '{name}'")
+                        });
                     return Err(format!("Unknown variable {name}, {place}"));
                 }
             }
         }
         Ok(filled + &text[end..])
-    }
-
-    /// Keeps values for the next command. Gives the name of the environment, if one is in use.
-    pub fn keep(&mut self, values: Vec<(String, String)>) -> Result<Option<String>> {
-        let Some(environment) = self.active() else {
-            return Ok(None);
-        };
-        environment
-            .variables
-            .extend(values.into_iter().map(|(name, value)| (name, json!(value))));
-        let name = environment.name.clone();
-        self.save()?;
-        Ok(Some(name))
     }
 }
 
