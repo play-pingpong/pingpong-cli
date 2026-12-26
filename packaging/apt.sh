@@ -8,9 +8,13 @@ mkdir -p "$2"
 cd "$2"
 
 mkdir -p pool dists/stable/main/binary-{amd64,arm64}
-cp "$packages"/pingpong-linux-*.deb pool/
+for package in "$packages"/pingpong-linux-*.deb; do
+  # Only files with a name like pingpong_1.0.0_amd64.deb get into the list below
+  cp "$package" "pool/$(dpkg-deb --show --showformat='${Package}_${Version}_${Architecture}' "$package").deb"
+done
 for arch in amd64 arm64; do
   apt-ftparchive --arch "$arch" packages pool > "dists/stable/main/binary-$arch/Packages"
+  [ -s "dists/stable/main/binary-$arch/Packages" ] || { echo "There is no package for $arch"; exit 1; }
   gzip -k9 "dists/stable/main/binary-$arch/Packages"
 done
 apt-ftparchive \
