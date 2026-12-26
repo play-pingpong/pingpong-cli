@@ -59,6 +59,14 @@ pingpong-cli/
 
 GitHub runs the tests on Linux, macOS and Windows for each pull request, and checks the format and the lints.
 
+## Programs for all systems
+
+The workflow [Build the programs](.github/workflows/build.yml) builds the program for Linux, macOS and Windows, packs it together with the licenses of the packages it contains, and starts each one to see that it works. On Linux, everything is linked into the program, so it doesn't matter which distribution it runs on.
+
+The workflow publishes nothing. You find the files at the run itself, where they are deleted after a week. Start it by hand on GitHub under **Actions**. It also runs for pull requests that change it or the scripts.
+
+To pack the program for your own system, run for example `scripts/pack.sh aarch64-apple-darwin macos-arm64`. The result is in `dist/`.
+
 ## Contributing
 
 The [contributing guide](https://github.com/play-pingpong/.github/blob/trunk/CONTRIBUTING.md) explains how we work together: branches, pull requests and reviews. Report security problems [privately](https://github.com/play-pingpong/.github/blob/trunk/SECURITY.md).

@@ -1,0 +1,97 @@
+# Builds the programs for all systems and tries each one. It publishes nothing: the files are only at the run
+# itself, and are deleted after a week.
+name: Build the programs
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/build.yml
+      - scripts/**
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            os: ubuntu-latest
+            targets: x86_64-unknown-linux-musl=linux-x64
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            targets: aarch64-unknown-linux-musl=linux-arm64
+          # Both on one machine, because GitHub is often short of these
+          - name: macos
+            os: macos-latest
+            targets: aarch64-apple-darwin=macos-arm64 x86_64-apple-darwin=macos-x64
+          - name: windows-x64
+            os: windows-latest
+            targets: x86_64-pc-windows-msvc=windows-x64
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGETS: ${{ matrix.targets }}
+      # Without it, the program needs Microsoft's runtime, which not every computer has
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+      CC_x86_64_unknown_linux_musl: musl-gcc
+      CC_aarch64_unknown_linux_musl: musl-gcc
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Get Rust for all systems of this job
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          for pair in $TARGETS; do rustup target add "${pair%=*}"; done
+      - name: Get the C compiler for programs that run on every Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+      - name: Build and pack
+        run: for pair in $TARGETS; do scripts/pack.sh "${pair%=*}" "${pair#*=}"; done
+      - name: Unpack and try
+        run: |
+          mkdir try && cd try
+          for archive in ../dist/*; do
+            case $archive in *.zip) 7z x -bso0 "$archive" ;; *) tar -xzf "$archive" ;; esac
+            folder=$(basename "$archive" | sed 's/\.zip$//; s/\.tar\.gz$//')
+            ls -l "$folder"
+            "$folder/pingpong" --version
+            "$folder/pingpong" curl -sI https://github.com | head -1
+          done
+      - name: Try it on a tiny and on an old Linux
+        if: runner.os == 'Linux'
+        run: |
+          for image in alpine:latest debian:10-slim; do
+            docker run --rm -v "$PWD/try:/try:ro" "$image" sh -c '/try/*/pingpong --version && /try/*/pingpong curl -sI https://github.com | head -1'
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  together:
+    name: All files with their checksums
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: dist
+      - run: cd dist && sha256sum pingpong-* | tee SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: all
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
