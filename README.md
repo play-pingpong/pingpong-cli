@@ -80,8 +80,22 @@ Smoke (dev)
 
 - **Without a suite** in the project, all its requests run in the order the web app shows them. One that doesn't check its status then needs a 2xx.
 - **Secrets** are never in the project. Set them as environment variables: `PINGPONG_SECRET_password` for the secret `password`. Write `_` for a `-` or `.` in the name.
-- **`--json`** prints one line of JSON for each suite, in the shape the format describes.
+- **`--json`** prints the results for other programs, see [JSON output](#json-output).
 - **A failed check** shows the value it found. Keep that in mind for checks on tokens when others can read the log.
+
+### Running a whole workspace
+
+A workspace holds several collections and the environments they share. The web app exports one from the workspace menu at the top. You run it in the same way, with its folder:
+
+```bash
+pingpong run orbit-store --env staging                        # all collections
+pingpong run orbit-store collections/store-api                # one collection
+pingpong run orbit-store collections/store-api/suites/smoke.suite.yaml
+```
+
+The collections run in the order in which the workspace lists them, and you get one result for all of them. If one collection is broken, that is an error, but the others still run.
+
+The environment you choose can be one that the workspace shares, one of a collection, or both. If both have an environment with this name, the values of the collection come first. When neither has it, the collection is reported as an error and nothing is sent.
 
 ### Using it in CI
 
@@ -92,6 +106,44 @@ The program ends with an [exit code](#exit-codes) other than 0 as soon as someth
   env:
     PINGPONG_SECRET_password: ${{ secrets.API_PASSWORD }}
 ```
+
+### JSON output
+
+With `--json`, `pingpong run` prints one line for each suite, so that other programs can read the results. Messages about anything that couldn't run at all go to stderr, and the [exit code](#exit-codes) is the same as without `--json`. This is one line, written over several here:
+
+```json
+{
+  "suite": "Smoke",
+  "environment": "dev",
+  "passed": false,
+  "steps": [
+    {
+      "request": "users/login.yml",
+      "outcome": "passed",
+      "status": 200,
+      "responseTime": 31,
+      "assertions": [{ "expression": "res.status", "operator": "eq", "value": "200", "passed": true }],
+      "extracted": ["token"]
+    },
+    { "request": "users/profile.yml", "outcome": "error", "error": "Unknown variable {{id}}" },
+    { "request": "users/logout.yml", "outcome": "skipped" }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `suite` | The name of the suite, or of the collection when it has no suites |
+| `environment` | The environment that was used. It is missing when there was none. |
+| `collection` | The folder of the collection. Only a workspace has it. |
+| `passed` | Whether every step passed |
+| `outcome` | `passed`, `failed` when a check failed, `error` when the request couldn't be sent or a value was missing, or `skipped` when an earlier step stopped the suite |
+| `status`, `responseTime` | The status, and the time in milliseconds. They are missing when there was no answer. |
+| `assertions` | The checks as they are written in the project, and whether each one passed |
+| `extracted` | The names of the values that were saved for later steps. The values themselves are never printed, because they can be secret. |
+| `error` | What went wrong, in words. The wording can change, so don't compare it. |
+
+New fields can be added in later versions. The ones above keep their names and meaning.
 
 ## Sending a request
 
@@ -121,7 +173,15 @@ pingpong send POST https://api.example.com/users -H "X-Key: abc" -d '{"name":"An
 
 The answer goes to stdout, and its status and the checks go to stderr, so `pingpong send GET <url> | jq` works.
 
-If you don't want to write it all in one line, `pingpong request` asks for the method, url, headers and body one by one, and then sends the request in the same way.
+### Step by step
+
+If you don't want to write a request in one line, let the program ask you for its parts:
+
+```bash
+pingpong request
+```
+
+It asks for the method, the url, the headers and the body one after another. If something can't be right, such as a header without a colon, it says why and asks again. Then it sends the request in the same way as `send`, with your variables and cookies, and adds it to the history.
 
 ## Checks
 
@@ -268,7 +328,6 @@ Environments, cookies, history, collections and settings are files in `~/.config
 These things don't work yet:
 
 - **OAuth 2.0:** a request that uses it is reported as an error.
-- **Whole workspaces:** run one of the collections in it instead. When you export that collection from the web app, you can include the shared environments it uses.
 - **Private certificates:** servers whose certificate only your company trusts can't be reached.
 
 ## The PingPong family

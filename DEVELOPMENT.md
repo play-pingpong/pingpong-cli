@@ -46,6 +46,8 @@ pingpong-cli/
 
 **There are two kinds of checks.** Projects use those of the format. The short checks of `send` and `collection`, such as `status == 200`, are the ones of the Node version, so that people can switch without changing their scripts.
 
+**Other programs read the JSON output** of `pingpong run --json` and the exit codes. Adding a field is fine, but changing or removing one breaks them. The test `the_json_output_keeps_its_shape` watches over it.
+
 **Saved data** is in `~/.config/pingpong`, in the same files as in the Node version.
 
 ## Tests

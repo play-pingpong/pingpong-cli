@@ -166,16 +166,17 @@ fn requests() {
         let workspace = case["workspace"].is_object().then(|| {
             let files = files(&[
                 ("workspace.yml", json!({ "opencollection": "1.0.0", "info": { "name": "W", "type": "workspace" } })),
-                ("environments/shared.yml", case["workspace"].clone()),
+                ("environments/own.yml", case["workspace"].clone()),
             ]);
-            read_workspace(&files).unwrap().environments.remove("shared").unwrap()
+            read_workspace(&files).unwrap().environments
         });
         let sent = RefCell::new(Vec::new());
         let result = run_suite(
             &project,
             "one.suite.yaml",
             Options {
-                environment: case["environment"].is_object().then(|| "own".into()),
+                environment: (case["environment"].is_object() || workspace.is_some())
+                    .then(|| "own".into()),
                 workspace: workspace.as_ref(),
                 secret: &|_| None,
                 send: &|request| {
