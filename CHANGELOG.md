@@ -2,7 +2,7 @@
 
 This file lists what changes for the people who use PingPong CLI. The versions follow [Semantic Versioning](https://semver.org): your scripts and pipelines keep working until the first number changes. That includes the exit codes and the output of `pingpong run --json`.
 
-## 1.0.0 (not released yet)
+## 1.0.0 (2026-12-26)
 
 The first release.
 

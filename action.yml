@@ -4,18 +4,14 @@ author: 0xlabs.space
 branding:
   icon: check-circle
   color: green
-inputs:
-  version:
-    description: The version to install, such as 1.0.0. Without it, the newest one.
-    default: ""
 runs:
   using: composite
   steps:
     - shell: bash
-      env:
-        VERSION: ${{ inputs.version }}
       run: |
-        export INSTALL_DIR="$RUNNER_TEMP/pingpong-cli"
+        # The version that this action belongs to, so that v1 never installs a 2.0
+        VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$GITHUB_ACTION_PATH/Cargo.toml")
+        export VERSION INSTALL_DIR="$RUNNER_TEMP/pingpong-cli"
         sh "$GITHUB_ACTION_PATH/install.sh"
         if [ "$RUNNER_OS" = Windows ]; then
           cygpath -w "$INSTALL_DIR" >> "$GITHUB_PATH"
