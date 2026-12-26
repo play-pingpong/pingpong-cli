@@ -147,7 +147,12 @@ impl Results {
             let options = Options {
                 environment: environment.clone(),
                 workspace,
-                secret: &|name| env::var(secret_variable(name)).ok(),
+                // Pipelines leave it empty when the name of a secret is wrong
+                secret: &|name| {
+                    env::var(secret_variable(name))
+                        .ok()
+                        .filter(|value| !value.is_empty())
+                },
                 send: &|request| {
                     sent.fetch_add(1, Relaxed);
                     client.send(request)

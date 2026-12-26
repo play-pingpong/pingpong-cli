@@ -126,7 +126,7 @@ Smoke (dev)
 ```
 
 - **Without a suite** in the project, all its requests run in the order the web app shows them. One that doesn't check its status then needs a 2xx.
-- **Secrets** are never in the project. Set them as environment variables: `PINGPONG_SECRET_password` for the secret `password`. Write `_` for a `-` or `.` in the name.
+- **Secrets** are never in the project. Set them as environment variables: `PINGPONG_SECRET_password` for the secret `password`. Write `_` for a `-` or `.` in the name. When one is missing or empty, the request isn't sent, and the result says which.
 - **`--json`** prints the results for other programs, see [JSON output](#json-output).
 - **A failed check** shows the value it found. Keep that in mind for checks on tokens when others can read the log.
 
