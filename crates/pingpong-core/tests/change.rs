@@ -116,6 +116,21 @@ fn changes_only_the_lines_it_has_to() {
     );
 }
 
+#[test]
+fn keeps_the_kind_of_quotes() {
+    let change = |text: &str, value: &str| {
+        change_file(text, |file| drop(file.insert("a".into(), value.into()))).unwrap()
+    };
+    assert_eq!(
+        change("a: '{\"b\":1}'\n", "{\"b\":\"it's\"}"),
+        "a: '{\"b\":\"it''s\"}'\n"
+    );
+    assert_eq!(change("a: \"b\"\n", "c"), "a: \"c\"\n");
+    assert_eq!(change("a: b\n", "{\"b\":1}"), "a: '{\"b\":1}'\n");
+    assert_eq!(change("a: b\n", "{{c}}"), "a: \"{{c}}\"\n");
+    assert_eq!(change("a: 'b'\n", "c\td"), "a: \"c\\td\"\n");
+}
+
 /// Always the same numbers, so a problem can be found again
 struct Numbers(u64);
 

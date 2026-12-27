@@ -144,13 +144,22 @@ fn write(old: Option<&YamlNode>, value: &Value, place: &mut dyn FnMut(&dyn AsYam
 }
 
 fn scalar(old: Option<&YamlNode>, text: &str) -> ScalarValue {
-    let is_quoted = matches!(old, Some(YamlNode::Scalar(old)) if old.to_string().starts_with('"'));
+    let quote = match old {
+        Some(YamlNode::Scalar(old)) => old.to_string().chars().next(),
+        _ => None,
+    };
     let usual = ScalarValue::string(text);
     // Other programs can take text such as 2026-12-27 for a date
     let is_plain = usual.style() == ScalarStyle::Plain
         && !text.starts_with(|first: char| first.is_ascii_digit());
-    if text.contains('\n') || (is_plain && !is_quoted) {
-        usual
+    if text.contains('\n') || (is_plain && !matches!(quote, Some('"' | '\''))) {
+        return usual;
+    }
+    // JSON on one line is easier to read without a backslash before each quote. Anything unusual needs them.
+    let is_usual =
+        |letter: char| letter.is_ascii_graphic() || letter == ' ' || letter.is_alphanumeric();
+    if (quote == Some('\'') || text.contains('"')) && text.chars().all(is_usual) {
+        ScalarValue::single_quoted(text)
     } else {
         ScalarValue::double_quoted(text)
     }
