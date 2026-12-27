@@ -184,6 +184,8 @@ fn requests() {
                     answer(200, "")
                 },
                 read_file: &|path| Ok(path.into()),
+                row: None,
+                tokens: &Tokens::default(),
             },
         );
         let sent = sent.into_inner();
@@ -235,6 +237,28 @@ fn describe(part: &Part) -> Value {
 }
 
 #[test]
+fn projects() {
+    for case in list(&load("projects.json")["cases"]) {
+        let files = case["files"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(path, data)| {
+                let data = data.as_str().map_or_else(|| data.to_string(), String::from);
+                (path.clone(), data)
+            })
+            .collect();
+        let project = read_project(&files).unwrap();
+        let reads = json!({
+            "requests": project.requests.keys().collect::<Vec<_>>(),
+            "problems": project.problems.keys().collect::<Vec<_>>(),
+        });
+        let expected = json!({ "requests": case["requests"], "problems": case["problems"] });
+        assert_eq!(reads, expected, "{}", case["name"]);
+    }
+}
+
+#[test]
 fn workspaces() {
     for case in list(&load("workspaces.json")["cases"]) {
         let files = case["files"]
@@ -270,8 +294,9 @@ fn workspaces() {
 #[test]
 fn runs() {
     let data = load("runs.json");
-    let project =
-        read_project(&read_folder(&cases().join(text(&data["project"]))).unwrap()).unwrap();
+    let (files, links) = read_folder(&cases().join(text(&data["project"]))).unwrap();
+    assert!(links.is_empty(), "{links:?}");
+    let project = read_project(&files).unwrap();
     assert!(project.problems.is_empty(), "{:?}", project.problems);
     for run in list(&data["runs"]) {
         let secrets = run.get("secrets").unwrap_or(&data["secrets"]);
@@ -299,6 +324,8 @@ fn runs() {
                     })
                 },
                 read_file: NO_FILES,
+                row: None,
+                tokens: &Tokens::default(),
             },
         );
         let sent = sent.into_inner();

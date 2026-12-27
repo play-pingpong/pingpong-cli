@@ -5,10 +5,12 @@ mod collection;
 mod config;
 mod cookies;
 mod curl;
+mod data;
 mod env;
 mod history;
 mod interactive;
 mod json_path;
+mod junit;
 mod load;
 mod run;
 mod send;
@@ -16,10 +18,11 @@ mod store;
 mod waiting;
 
 use std::io::{Write, stdin};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
-use pingpong_core::{Client, Cookies, Result};
+use clap::{Args, Parser, Subcommand};
+use pingpong_core::{Certificates, Client, Cookies, Result};
 use serde_json::Value;
 
 /// Sends requests to an API and checks what comes back
@@ -74,6 +77,7 @@ fn main() -> ExitCode {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(problem) => {
+            let problem = clean(&problem);
             let _ = writeln!(anstream::stderr(), "{RED}Error:{RESET} {problem}");
             ExitCode::FAILURE
         }
@@ -82,8 +86,46 @@ fn main() -> ExitCode {
 
 const USER_AGENT: &str = concat!("pingpong/", env!("CARGO_PKG_VERSION"));
 
-fn client(proxy: Option<&str>, cookies: Option<Cookies>) -> Result<Client> {
-    Client::new(USER_AGENT, proxy, cookies, false)
+fn client(
+    proxy: Option<&str>,
+    cookies: Option<Cookies>,
+    certificates: &Certificates,
+) -> Result<Client> {
+    Client::new(USER_AGENT, proxy, cookies, false, certificates)
+}
+
+/// The options for certificates of your own, the same in every command that sends
+#[derive(Args, Default)]
+struct CertificateArguments {
+    /// Also trust the certificates in this PEM file, such as the one of your company
+    #[arg(long, value_name = "FILE")]
+    cacert: Option<PathBuf>,
+    /// Your own certificate in PEM form, for a server that asks for one
+    #[arg(long, value_name = "FILE")]
+    cert: Option<PathBuf>,
+    /// The key of --cert in PEM form. Without it, the key is in the same file.
+    #[arg(long, value_name = "FILE", requires = "cert")]
+    key: Option<PathBuf>,
+}
+
+impl CertificateArguments {
+    fn read(&self) -> Result<Certificates> {
+        Certificates::read(
+            self.cacert.as_deref(),
+            self.cert.as_deref(),
+            self.key.as_deref(),
+        )
+    }
+}
+
+/// Text from a file or a server, made safe to print: it can't start a line, send codes to the terminal, or be
+/// read by GitHub as a command
+fn clean(text: &str) -> String {
+    let text = text.replace(char::is_control, " ").replace("##[", "## [");
+    match text.trim_start().starts_with("::") {
+        true => text.replacen("::", ": :", 1),
+        false => text,
+    }
 }
 
 fn color_of(status: u64) -> &'static str {

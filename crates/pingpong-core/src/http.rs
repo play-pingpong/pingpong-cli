@@ -1,5 +1,5 @@
 use std::hash::{BuildHasher, Hasher, RandomState};
-use std::io::Read;
+use std::io::{self, Read};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -10,8 +10,12 @@ use ureq::{Agent, Proxy};
 use url::Url;
 
 use crate::Result;
+use crate::certificates::Certificates;
 use crate::cookies::Cookies;
 use crate::request::{Outgoing, Part, Payload};
+
+/// The largest body of an answer, as it arrives and unpacked. A server could fill the memory otherwise.
+const MOST_BYTES: usize = 100_000_000;
 
 pub struct Incoming {
     pub status: u16,
@@ -30,7 +34,6 @@ impl Incoming {
 }
 
 /// Makes the network calls of one run, and keeps its cookies between them
-// shortcut: trusts the public certificate authorities only; use ureq's `platform-verifier` when someone tests a server with a certificate of their company
 pub struct Client {
     agent: Agent,
     cookies: Option<Mutex<Cookies>>,
@@ -39,22 +42,25 @@ pub struct Client {
 impl Client {
     /// `user_agent` is sent unless the request has its own. Without a `proxy`, the usual environment variables
     /// such as `HTTPS_PROXY` and `NO_PROXY` count. Without `cookies`, none are sent or kept. `is_insecure` accepts any
-    /// certificate, so nobody can be sure who answers.
+    /// certificate, so nobody can be sure who answers. `certificates` are those of your own.
     pub fn new(
         user_agent: &str,
         proxy: Option<&str>,
         cookies: Option<Cookies>,
         is_insecure: bool,
+        certificates: &Certificates,
     ) -> Result<Self> {
+        let mut tls = TlsConfig::builder()
+            .disable_verification(is_insecure)
+            .client_cert(certificates.client.clone());
+        if let Some(roots) = &certificates.roots {
+            tls = tls.root_certs(roots.clone());
+        }
         let mut config = Agent::config_builder()
             .user_agent(user_agent)
             .http_status_as_error(false)
             .allow_non_standard_methods(true)
-            .tls_config(
-                TlsConfig::builder()
-                    .disable_verification(is_insecure)
-                    .build(),
-            )
+            .tls_config(tls.build())
             // It doesn't repeat a POST after a 307, and forgets the login on a local server, so `send` follows them
             .max_redirects(0);
         if let Some(proxy) = proxy {
@@ -167,12 +173,7 @@ impl Client {
                     .ok()
                     .filter(|next| ["http", "https"].contains(&next.scheme()));
                 let next = next.ok_or("The server redirects to a url that is not valid")?;
-                if next.origin() != url.origin() {
-                    headers.retain(|name, _| {
-                        !["authorization", "cookie", "proxy-authorization", "host"]
-                            .contains(&name.as_str())
-                    });
-                }
+                let is_elsewhere = next.origin() != url.origin();
                 let becomes_get = match status.as_u16() {
                     301 | 302 => method == "POST",
                     303 => method != "HEAD",
@@ -182,6 +183,14 @@ impl Client {
                     method = "GET".into();
                     body = None;
                     headers.retain(|name, _| !name.starts_with("content-"));
+                }
+                // Any other header can hold a key or a login that is meant for the first server only
+                if is_elsewhere {
+                    headers.retain(|name, _| match name.as_str() {
+                        "accept" | "accept-language" | "user-agent" => true,
+                        "content-type" => body.is_some(),
+                        _ => false,
+                    });
                 }
                 url = next;
                 continue;
@@ -196,22 +205,18 @@ impl Client {
                     )
                 })
                 .collect();
-            let mut body = answer
-                .body_mut()
-                .with_config()
-                .limit(u64::MAX)
-                .read_to_vec()
-                .map_err(explain)?;
+            let too_large = "The answer is larger than 100 MB";
+            let mut body = read_at_most(answer.body_mut().as_reader(), MOST_BYTES)
+                .map_err(|error| explain(error.into()))?
+                .ok_or(too_large)?;
             let is_zipped = headers.iter().any(|(name, value)| {
                 name == "content-encoding" && value.eq_ignore_ascii_case("gzip")
             });
             // An answer without a body, such as one to HEAD, can still say that it is compressed
             if is_zipped && !body.is_empty() {
-                let mut unpacked = Vec::new();
-                MultiGzDecoder::new(&body[..])
-                    .read_to_end(&mut unpacked)
-                    .map_err(|_| "The answer is compressed, but it can't be unpacked")?;
-                body = unpacked;
+                body = read_at_most(MultiGzDecoder::new(&body[..]), MOST_BYTES)
+                    .map_err(|_| "The answer is compressed, but it can't be unpacked")?
+                    .ok_or(too_large)?;
             }
             return Ok(Incoming {
                 status: status.as_u16(),
@@ -233,6 +238,29 @@ impl Client {
                 .timeout_global(timeout)
                 .build(),
         )
+    }
+}
+
+/// None when there is more than `most`. It never makes room for more than that.
+fn read_at_most(mut reader: impl Read, most: usize) -> io::Result<Option<Vec<u8>>> {
+    let mut data = Vec::new();
+    let mut chunk = vec![0; 64 * 1024];
+    loop {
+        let count = match reader.read(&mut chunk) {
+            Ok(0) => return Ok(Some(data)),
+            Ok(count) => count,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        let length = data.len() + count;
+        if length > most {
+            return Ok(None);
+        }
+        if length > data.capacity() {
+            let room = (data.capacity() * 2).clamp(length, most);
+            data.reserve_exact(room - data.len());
+        }
+        data.extend_from_slice(&chunk[..count]);
     }
 }
 

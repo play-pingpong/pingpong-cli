@@ -1,25 +1,25 @@
 //! The collections of this computer. A PingPong project is a folder instead, for `run`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::io::{IsTerminal, Write, stdout};
 use std::time::Duration;
 
 use clap::{Args, Subcommand};
-use pingpong_core::{Client, Cookies, Outgoing, Result};
+use pingpong_core::{Client, Cookies, Outgoing, Result, clean_url};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::checks::check;
 use crate::config::Settings;
-use crate::env::{Environments, Variables, as_text};
+use crate::env::{Environments, Variables, as_text, names};
 use crate::load::Plan;
 use crate::send::{
     Extract, describe, fill, parse_extracts, parse_header, print_body, print_checks,
     print_extracts, read_data, send_one,
 };
 use crate::waiting::wait;
-use crate::{GRAY, RESET, YELLOW, client, confirm, print, store};
+use crate::{CertificateArguments, GRAY, RESET, YELLOW, clean, client, confirm, print, store};
 
 #[derive(Subcommand)]
 pub enum Command {
@@ -81,7 +81,7 @@ pub struct RunArguments {
     collection: String,
     /// Send only this request
     request: Option<String>,
-    /// The environment to use instead of the one in use
+    /// The environment to use instead of the one in use. With --file, none is used without this.
     #[arg(short, long)]
     env: Option<String>,
     /// Read the collection from a file that collection:export wrote
@@ -105,6 +105,8 @@ pub struct RunArguments {
     /// Write the results to a file as JSON
     #[arg(short, long, value_name = "FILE", requires = "load")]
     output: Option<String>,
+    #[command(flatten)]
+    certificates: CertificateArguments,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -172,16 +174,18 @@ pub fn run(command: Command) -> Result<bool> {
         Command::Import { file } => {
             let collection: Collection = store::read(&file)?;
             let name = collection.name.clone();
+            let about = describe_import(&collection);
             let mut all = Collections::load()?;
             let before = all.collections.insert(name.clone(), collection);
             all.save()?;
             print(&format!(
-                "{} '{name}'\n",
+                "{} '{}'\n{about}",
                 if before.is_some() {
                     "Replaced"
                 } else {
                     "Added"
-                }
+                },
+                clean(&name)
             ))
         }
         Command::Delete { name } => {
@@ -208,7 +212,8 @@ fn list() -> Result<()> {
     all.collections.iter().try_for_each(|(name, collection)| {
         let count = collection.requests.len();
         print(&format!(
-            "{name} {GRAY}({count} {}){RESET}\n",
+            "{} {GRAY}({count} {}){RESET}\n",
+            clean(name),
             if count == 1 { "request" } else { "requests" }
         ))
     })
@@ -276,6 +281,57 @@ fn add(arguments: AddArguments) -> Result<()> {
     print(&text)
 }
 
+/// Which servers the requests go to and which variables they use, so that the person sees it before running the
+/// file of a stranger. Variables are filled in from the environment, and so could be sent anywhere.
+fn describe_import(collection: &Collection) -> String {
+    let (mut servers, mut variables) = (BTreeSet::new(), BTreeSet::new());
+    let requests = collection.requests.iter();
+    for request in requests.filter_map(|request| Request::deserialize(request).ok()) {
+        let url = full_url(&request.url, collection.base_url.as_deref());
+        servers.insert(clean(&server_of(&url)));
+        let headers = request.headers.iter().flat_map(Map::values).map(as_text);
+        let checks = request.assertions.iter().flatten().map(as_text);
+        let body = request.body.clone();
+        for text in [url].into_iter().chain(headers).chain(checks).chain(body) {
+            variables.extend(names(&text).map(String::from));
+        }
+    }
+    let list = |values: BTreeSet<String>| values.into_iter().collect::<Vec<_>>().join(", ");
+    let mut about = String::new();
+    if !servers.is_empty() {
+        about += &format!("Its requests go to: {}\n", list(servers));
+    }
+    if !variables.is_empty() {
+        about += &format!("They use these variables: {}\n", list(variables));
+    }
+    about
+}
+
+/// The scheme and host of a url, also when it still has variables
+fn server_of(url: &str) -> String {
+    // Written as it will be sent, unless a variable has to be kept as it is
+    let url = clean_url(url)
+        .ok()
+        .filter(|_| !url.contains(['{', '$']))
+        .unwrap_or_else(|| url.into());
+    let (scheme, rest) = url
+        .split_once("://")
+        .map_or((None, url.as_str()), |(scheme, rest)| (Some(scheme), rest));
+    let host = rest.split(['/', '\\', '?', '#']).next().unwrap_or_default();
+    let host = host.rsplit('@').next().unwrap_or_default();
+    match scheme {
+        Some(scheme) => format!("{scheme}://{host}"),
+        None => host.into(),
+    }
+}
+
+fn full_url(url: &str, base_url: Option<&str>) -> String {
+    let base_url = base_url
+        .filter(|_| !url.starts_with("http"))
+        .unwrap_or_default();
+    format!("{base_url}{url}")
+}
+
 fn send_all(arguments: &RunArguments) -> Result<bool> {
     let name = &arguments.collection;
     let collection = if arguments.file {
@@ -315,17 +371,23 @@ fn send_all(arguments: &RunArguments) -> Result<bool> {
         });
     }
     let timeout = Settings::load()?.default_timeout;
-    let mut variables = Environments::load()?.variables(arguments.env.as_deref())?;
+    // A file can be from a stranger, so it only gets the variables of an environment that is named
+    let mut variables = if arguments.file && arguments.env.is_none() {
+        Variables::default()
+    } else {
+        Environments::load()?.variables(arguments.env.as_deref())?
+    };
     let base_url = collection.base_url.as_deref();
     if arguments.load {
         return send_many(arguments, &requests, base_url, &variables, timeout);
     }
     // The requests share cookies, and each run starts without
-    let client = client(None, Some(Cookies::default()))?;
+    let certificates = arguments.certificates.read()?;
+    let client = client(None, Some(Cookies::default()), &certificates)?;
     let mut is_passed = true;
     for request in requests {
         let name = as_text(&request["name"]);
-        let _ = writeln!(anstream::stderr(), "\n{name}");
+        let _ = writeln!(anstream::stderr(), "\n{}", clean(&name));
         match send_saved(
             &client,
             request,
@@ -371,6 +433,7 @@ fn send_many(
         users: arguments.concurrency,
         ramp_up: Duration::ZERO,
         rate: None,
+        certificates: arguments.certificates.read()?,
     };
     plan.run(false, arguments.output.as_deref(), &|client, tally| {
         client.forget_cookies();
@@ -430,9 +493,7 @@ fn prepare(
 ) -> Result<Prepared> {
     let request: Request = serde_json::from_value(request.clone())
         .map_err(|error| format!("It can't be read: {error}"))?;
-    let base_url = base_url
-        .filter(|_| !request.url.starts_with("http"))
-        .unwrap_or_default();
+    let url = full_url(&request.url, base_url);
     let headers: Vec<(String, String)> = request
         .headers
         .into_iter()
@@ -445,7 +506,6 @@ fn prepare(
             (name, value)
         })
         .collect();
-    let url = format!("{base_url}{}", request.url);
     let outgoing = fill(
         &request.method,
         &url,

@@ -18,12 +18,27 @@ pub struct Variable {
 
 pub type Variables = HashMap<String, Variable>;
 
+/// A few short variables that use each other could fill the memory otherwise
+const MOST_CHARACTERS: usize = 10_000_000;
+const MOST_LEVELS: usize = 100;
+
 /// Replaces every `{{name}}`
 pub fn fill(text: &str, variables: &Variables) -> Result<String> {
-    fill_nested(text, variables, &mut Vec::new())
+    fill_nested(
+        text,
+        variables,
+        &mut Vec::new(),
+        &mut MOST_CHARACTERS.clone(),
+    )
 }
 
-fn fill_nested(text: &str, variables: &Variables, open: &mut Vec<String>) -> Result<String> {
+/// `room` is how many characters the values can still add, together with the ones they use themselves
+fn fill_nested(
+    text: &str,
+    variables: &Variables,
+    open: &mut Vec<String>,
+    room: &mut usize,
+) -> Result<String> {
     static BRACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{\{([^{}]*)\}\}").unwrap());
     let mut filled = String::new();
     let mut end = 0;
@@ -43,13 +58,20 @@ fn fill_nested(text: &str, variables: &Variables, open: &mut Vec<String>) -> Res
         if open.iter().any(|other| other == name) {
             return Err(format!("Variable {{{{{name}}}}} refers back to itself"));
         }
+        let value_text = as_text(value);
+        *room = room
+            .checked_sub(utf16_length(&value_text))
+            .ok_or("The text gets longer than 10 million characters")?;
         match value {
-            Value::String(inner) if !variable.literal => {
+            Value::String(_) if !variable.literal => {
+                if open.len() == MOST_LEVELS {
+                    return Err("Variables are nested more than 100 levels deep".into());
+                }
                 open.push(name.to_string());
-                filled += &fill_nested(inner, variables, open)?;
+                filled += &fill_nested(&value_text, variables, open, room)?;
                 open.pop();
             }
-            _ => filled += &as_text(value),
+            _ => filled += &value_text,
         }
     }
     Ok(filled + &text[end..])

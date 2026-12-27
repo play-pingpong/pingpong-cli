@@ -4,9 +4,11 @@
 //! `tests/cases.rs` runs its test cases.
 
 mod assertions;
+mod certificates;
 mod cookies;
 mod folder;
 mod http;
+mod oauth;
 mod project;
 mod request;
 mod run;
@@ -16,10 +18,15 @@ mod values;
 pub type Result<T> = std::result::Result<T, String>;
 
 pub use assertions::{Assertion, check};
+pub use certificates::Certificates;
 pub use cookies::{Cookie, Cookies};
-pub use folder::{read_file, read_folder};
+pub use folder::{Files, read_file, read_folder};
 pub use http::{Client, Incoming};
+pub use oauth::{TokenRequest, Tokens};
 pub use project::*;
-pub use request::{Outgoing, Part, Payload, build_request, clean_method, clean_url};
-pub use run::{CheckResult, Options, Outcome, Run, StepResult, SuiteResult, run_all, run_suite};
+pub use request::{GetToken, Outgoing, Part, Payload, build_request, clean_method, clean_url};
+pub use run::{
+    CheckResult, Options, Outcome, Run, StepResult, SuiteResult, request_paths, run_all,
+    run_requests, run_suite,
+};
 pub use values::{Found, Variable, Variables, fill, parse_json, read, response_value};

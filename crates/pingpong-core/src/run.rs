@@ -4,11 +4,12 @@ use std::time::Instant;
 
 use regex::Regex;
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::Result;
 use crate::assertions::{Assertion, check, validate};
 use crate::http::Incoming;
+use crate::oauth::Tokens;
 use crate::project::{Defaults, Environment, OnFailure, Project, ProjectVariable, Request};
 use crate::request::{Outgoing, active, build_request};
 use crate::values::{Found, Variable, Variables, parse_json, parse_path, read, response_value};
@@ -26,6 +27,10 @@ pub struct Options<'a> {
     pub send: &'a dyn Fn(&Outgoing) -> Result<Incoming>,
     /// Reads a file that a form sends, by its path in the project
     pub read_file: &'a dyn Fn(&str) -> Result<Vec<u8>>,
+    /// One row of a data file. Each column is a variable that counts like an extracted value.
+    pub row: Option<&'a Map<String, Value>>,
+    /// The OAuth 2.0 tokens that runs share
+    pub tokens: &'a Tokens,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -165,12 +170,16 @@ impl<'a> Run<'a> {
         {
             return Err("The collection uses client certificates, which are not supported".into());
         }
+        let extracted = options.row.into_iter().flatten();
+        let extracted = extracted
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect();
         Ok(Run {
             project,
             environment,
             shared,
             options,
-            extracted: HashMap::new(),
+            extracted,
         })
     }
 
@@ -204,7 +213,15 @@ impl<'a> Run<'a> {
         validate_request(request, &outer)?;
 
         let mut variables = self.variables_for(request, &outer)?;
-        let outgoing = build_request(request, &outer, &variables, self.options.read_file)?;
+        let get_token =
+            |token: &_| -> Result<String> { self.options.tokens.get(token, self.options.send) };
+        let outgoing = build_request(
+            request,
+            &outer,
+            &variables,
+            self.options.read_file,
+            &get_token,
+        )?;
         let start = Instant::now();
         let answer = (self.options.send)(&outgoing)?;
         let milliseconds = start.elapsed().as_millis() as u64;
@@ -443,10 +460,27 @@ pub fn run_suite(project: &Project, path: &str, mut options: Options) -> Result<
 /// Runs every request of a project in the order the web app shows them. Without a suite nobody said that any
 /// status is fine, so a request that doesn't check its status needs a 2xx, as in the web app.
 pub fn run_all(project: &Project, options: Options) -> Result<SuiteResult> {
+    run_requests(project, None, options)
+}
+
+/// The same for one request file, or for the requests in one folder
+pub fn run_requests(
+    project: &Project,
+    only: Option<&str>,
+    options: Options,
+) -> Result<SuiteResult> {
+    let mut paths = request_paths(project);
+    if let Some(only) = only {
+        let folder = format!("{only}/");
+        paths.retain(|path| path == only || path.starts_with(&folder));
+        if paths.is_empty() {
+            return Err(format!("There is no suite, request or folder at {only}"));
+        }
+    }
     let environment = options.environment.clone();
     let mut run = Run::new(project, options)?;
     let mut steps = Vec::new();
-    for path in requests_in_order(project) {
+    for path in paths {
         let mut step = run.request(&path);
         let is_checked = step
             .assertions
@@ -472,11 +506,9 @@ pub fn run_all(project: &Project, options: Options) -> Result<SuiteResult> {
         steps.push(step);
     }
     Ok(SuiteResult {
-        suite: project
-            .collection
-            .info
-            .name
-            .clone()
+        suite: only
+            .map(String::from)
+            .or_else(|| project.collection.info.name.clone())
             .unwrap_or_else(|| "All requests".into()),
         environment,
         passed: steps.iter().all(|step| step.outcome == Outcome::Passed),
@@ -484,10 +516,11 @@ pub fn run_all(project: &Project, options: Options) -> Result<SuiteResult> {
     })
 }
 
-/// In each folder its requests come first and then its folders, both by `seq` and then by path
-fn requests_in_order(project: &Project) -> Vec<String> {
+/// The request files, also those that can't be read. In each folder its requests come first and then its folders,
+/// both by `seq` and then by path.
+pub fn request_paths(project: &Project) -> Vec<String> {
     let is_request = |path: &&String| {
-        path.ends_with(".yml")
+        !path.ends_with(".suite.yaml")
             && !path.starts_with("environments/")
             && !format!("/{path}").ends_with("/folder.yml")
     };

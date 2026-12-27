@@ -13,6 +13,7 @@ base64 = "0.23.1"
 cookie = "0.18.4"
 flate2 = "1.1.11"
 regex = "1.13.2"
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde-saphyr = "3.2.0"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
@@ -20,6 +21,8 @@ serde_path_to_error = "0.1.20"
 time = { version = "0.3.55", features = ["formatting", "parsing", "serde-well-known"] }
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
 url = "2.5.9"
+webpki-root-certs = "1.0.10"
 
 [dev-dependencies]
+flate2 = "1.1.11"
 url = "2.5.9"

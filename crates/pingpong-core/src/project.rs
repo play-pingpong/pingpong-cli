@@ -236,7 +236,7 @@ pub struct Project {
     pub problems: BTreeMap<String, String>,
 }
 
-fn parse_file<T: DeserializeOwned>(text: &str) -> Result<T> {
+fn parse_yaml(text: &str) -> Result<Value> {
     // Only what YAML 1.2 says is a number or boolean, so `no` and `1_000` stay text
     let options = serde_saphyr::options! {
         strict_booleans: true,
@@ -244,9 +244,15 @@ fn parse_file<T: DeserializeOwned>(text: &str) -> Result<T> {
         lowercase_radix_prefixes_only: true,
         with_snippet: false,
     };
+    serde_saphyr::from_str_with_options(text, options).map_err(|error| error.to_string())
+}
+
+fn parse_file<T: DeserializeOwned>(text: &str) -> Result<T> {
     // Reading it as plain values first keeps `value: 200` a number, which is an error where text belongs
-    let data: Value =
-        serde_saphyr::from_str_with_options(text, options).map_err(|error| error.to_string())?;
+    read_data(parse_yaml(text)?)
+}
+
+fn read_data<T: DeserializeOwned>(data: Value) -> Result<T> {
     if !data.is_object() {
         return Err("Expected a YAML object".into());
     }
@@ -256,6 +262,34 @@ fn parse_file<T: DeserializeOwned>(text: &str) -> Result<T> {
             path => format!("{path}: {}", error.inner()),
         }
     })
+}
+
+/// A misspelled `assertions` would never run, so only the fields of the schema are fine, and your own with `x-`
+fn check_fields(data: &Value, known: &[&str], place: &str) -> Result<()> {
+    let mut names = data.as_object().into_iter().flat_map(Map::keys);
+    match names.find(|name| !known.contains(&name.as_str()) && !name.starts_with("x-")) {
+        Some(name) => Err(format!(
+            "Unknown field {name}{place}, only {} and names that start with x- are allowed",
+            known.join(", ")
+        )),
+        None => Ok(()),
+    }
+}
+
+fn parse_request(text: &str) -> Result<Request> {
+    let data = parse_yaml(text)?;
+    let top = [
+        "info", "http", "graphql", "runtime", "settings", "app", "examples", "docs",
+    ];
+    check_fields(&data, &top, "")?;
+    let runtime = ["variables", "scripts", "assertions", "actions"];
+    check_fields(&data["runtime"], &runtime, " in runtime")?;
+    read_data(data)
+}
+
+/// Other tools have `.yaml` files too, so only one that looks like a request is meant to be one
+fn is_misnamed_request(text: &str) -> bool {
+    parse_yaml(text).is_ok_and(|data| data.get("http").or(data.get("graphql")).is_some())
 }
 
 fn check_version(version: &Value) -> Result<()> {
@@ -318,6 +352,8 @@ pub fn read_project(files: &BTreeMap<String, String>) -> Result<Project> {
         let key = path.clone();
         let read = if path.ends_with(".suite.yaml") {
             parse_suite(text).map(|suite| drop(project.suites.insert(key, suite)))
+        } else if path.ends_with(".yaml") && is_misnamed_request(text) {
+            Err("It isn't run, because requests end in .yml".into())
         } else if path == "opencollection.yml" || !path.ends_with(".yml") {
             continue;
         } else if let Some(name) = environment_name(path) {
@@ -326,7 +362,7 @@ pub fn read_project(files: &BTreeMap<String, String>) -> Result<Project> {
         } else if path == "folder.yml" || path.ends_with("/folder.yml") {
             parse_file(text).map(|folder| drop(project.folders.insert(key, folder)))
         } else {
-            parse_file(text).map(|request| drop(project.requests.insert(key, request)))
+            parse_request(text).map(|request| drop(project.requests.insert(key, request)))
         };
         if let Err(problem) = read {
             project.problems.insert(path.clone(), problem);

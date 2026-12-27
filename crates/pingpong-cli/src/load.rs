@@ -7,13 +7,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use clap::Args;
-use pingpong_core::{Client, Cookies, Incoming, Outgoing, Result};
+use pingpong_core::{Certificates, Client, Cookies, Incoming, Outgoing, Result};
 use serde_json::{Value, json};
 
 use crate::config::Settings;
 use crate::env::Environments;
 use crate::send::{fill, parse_header, read_data};
-use crate::{GREEN, RED, RESET, client, color_of, print, store};
+use crate::{CertificateArguments, GREEN, RED, RESET, clean, client, color_of, print, store};
 
 #[derive(Args)]
 pub struct Arguments {
@@ -51,6 +51,8 @@ pub struct Arguments {
     /// Print nothing. The exit code still says whether a request failed.
     #[arg(short, long)]
     quiet: bool,
+    #[command(flatten)]
+    certificates: CertificateArguments,
 }
 
 pub fn run(arguments: Arguments) -> Result<bool> {
@@ -87,6 +89,7 @@ pub fn run(arguments: Arguments) -> Result<bool> {
         users: arguments.concurrency,
         ramp_up: Duration::from_secs(arguments.ramp_up),
         rate: arguments.rate,
+        certificates: arguments.certificates.read()?,
     };
     plan.run(
         arguments.quiet,
@@ -107,6 +110,7 @@ pub struct Plan {
     pub ramp_up: Duration,
     /// Turns in a second
     pub rate: Option<f64>,
+    pub certificates: Certificates,
 }
 
 /// What all users did so far, for the line that is shown meanwhile
@@ -238,7 +242,7 @@ impl Plan {
         };
         let user = |index: u64| -> Result<Tally> {
             // Everyone has their own connection and cookies
-            let client = client(None, Some(Cookies::default()))?;
+            let client = client(None, Some(Cookies::default()), &self.certificates)?;
             let mut tally = Tally::new(&progress);
             wait_until(
                 self.ramp_up.mul_f64(index as f64 / self.users as f64),
@@ -418,7 +422,7 @@ impl Report {
             text.extend(
                 self.failures
                     .iter()
-                    .map(|(reason, count)| format!("  {count}x {reason}\n")),
+                    .map(|(reason, count)| format!("  {count}x {}\n", clean(reason))),
             );
         }
         text

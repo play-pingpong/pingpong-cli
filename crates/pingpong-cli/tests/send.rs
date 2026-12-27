@@ -162,6 +162,29 @@ fn redirects() {
         elsewhere.starts_with("GET /new") && !elsewhere.contains("secret"),
         "{elsewhere}"
     );
+    // Only what can't hold a key or a login goes to another server
+    let headers = [
+        "-H",
+        "X-Api-Key: secret",
+        "Accept: text/plain",
+        "Accept-Language: da",
+        "Content-Type: text/x",
+    ];
+    let elsewhere = send("GET", "/away", &headers);
+    assert!(!elsewhere.contains("secret"), "{elsewhere}");
+    for kept in [
+        "accept: text/plain",
+        "accept-language: da",
+        "content-type: text/x",
+        "user-agent: pingpong/",
+    ] {
+        assert!(elsewhere.contains(kept), "{kept}: {elsewhere}");
+    }
+    let changed = send("POST", "/away", &headers);
+    assert!(
+        changed.starts_with("GET /new") && !changed.contains("content-type"),
+        "{changed}"
+    );
     assert!(send("GET", "/found", &["--no-redirect"]).starts_with("GET /found"));
 }
 

@@ -245,7 +245,7 @@ fn what_can_not_run_is_an_error_and_never_a_pass() {
         ),
         (
             "http: { method: GET, url: '{{api}}', auth: { type: oauth2 } }",
-            "Unsupported auth: oauth2",
+            "oauth2 auth has no flow",
         ),
         (
             "http: { method: GET, url: '{{api}}' }\nruntime: { scripts: [{ type: tests, code: x }] }",
@@ -259,7 +259,11 @@ fn what_can_not_run_is_an_error_and_never_a_pass() {
             "http: { method: GET, url: '{{api}}', headers: [{ name: a, value: 5 }] }",
             "http.headers[0].value: invalid type: integer `5`, expected a string",
         ),
-        ("grpc: {}", "Only http and graphql requests are supported"),
+        (
+            "info: { type: grpc }",
+            "Only http and graphql requests are supported",
+        ),
+        ("grpc: {}", "Unknown field grpc"),
         ("http: [", "one.yml"),
     ];
     for (request, reason) in failing {

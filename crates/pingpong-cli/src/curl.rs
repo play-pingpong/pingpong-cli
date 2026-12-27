@@ -3,12 +3,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{Read, Write, stdin, stdout};
+use std::path::Path;
 use std::sync::LazyLock;
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use clap::Args;
-use pingpong_core::{Client, Incoming, Outgoing, Part, Payload, Result, clean_method, clean_url};
+use pingpong_core::{
+    Certificates, Client, Incoming, Outgoing, Part, Payload, Result, clean_method, clean_url,
+};
 use regex::Regex;
 
 use crate::config::Settings;
@@ -30,12 +33,13 @@ pub struct Arguments {
 }
 
 /// The long names of the short options
-const SHORT: [(char, &str); 25] = [
+const SHORT: [(char, &str); 26] = [
     ('A', "user-agent"),
     ('b', "cookie"),
     ('c', "cookie-jar"),
     ('d', "data"),
     ('e', "referer"),
+    ('E', "cert"),
     ('F', "form"),
     ('f', "fail"),
     ('G', "get"),
@@ -58,7 +62,10 @@ const SHORT: [(char, &str); 25] = [
     ('x', "proxy"),
 ];
 /// Options with a value
-const WITH_VALUE: [&str; 21] = [
+const WITH_VALUE: [&str; 24] = [
+    "cacert",
+    "cert",
+    "key",
     "cookie",
     "data",
     "data-ascii",
@@ -142,11 +149,17 @@ pub fn run(arguments: Arguments) -> Result<bool> {
         None => None,
     };
 
+    let certificates = Certificates::read(
+        command.cacert.as_deref().map(Path::new),
+        command.cert.as_deref().map(Path::new),
+        command.key.as_deref().map(Path::new),
+    )?;
     let client = Client::new(
         USER_AGENT,
         command.proxy.as_deref(),
         None,
         command.has("insecure"),
+        &certificates,
     )?;
     let send = || send_one(&client, &request);
     let (answer, milliseconds) = if command.has("silent") {
@@ -225,6 +238,9 @@ struct Command {
     max_redirects: Option<u64>,
     proxy: Option<String>,
     output: Option<String>,
+    cacert: Option<String>,
+    cert: Option<String>,
+    key: Option<String>,
     flags: BTreeSet<String>,
 }
 
@@ -330,6 +346,9 @@ impl Command {
             "max-redirs" => self.max_redirects = Some(if value == "-1" { u64::MAX } else { value.parse().map_err(|_| format!("{shown} needs a number"))? }),
             "proxy" => self.proxy = Some(with_scheme(value)),
             "output" => self.output = Some(value),
+            "cacert" => self.cacert = Some(value),
+            "cert" => self.cert = Some(value),
+            "key" => self.key = Some(value),
             _ => {}
         }
         Ok(())
