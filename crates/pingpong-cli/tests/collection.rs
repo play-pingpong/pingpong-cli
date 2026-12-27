@@ -382,6 +382,20 @@ fn a_file_of_a_stranger_gets_no_variables_and_says_where_it_sends() {
 }
 
 #[test]
+fn an_answer_can_not_give_commands_to_a_pipeline() {
+    let server = Server::start();
+    let requests = json!([{ "name": "a", "method": "GET", "url": "/commands" }]);
+    let home = with_requests(&server, requests);
+    let shown = run(&home, &["collection:run", "c"]);
+    let expected = ": :error::made up\n  : :stop-commands::x\n## [group]a\tb [31m\nlast\n";
+    assert!(shown.ends_with(expected), "{shown:?}");
+    // One answer by itself is data for other programs, exactly as it came
+    let url = format!("{}/commands", server.url);
+    let exact = run(&home, &["send", "GET", &url]);
+    assert!(exact.contains("::error::made up\r\n  ::stop"), "{exact:?}");
+}
+
+#[test]
 fn names_from_a_file_can_not_start_a_line_or_send_codes() {
     let server = Server::start();
     let name = "a\n::error::made up\u{1b}[31m";

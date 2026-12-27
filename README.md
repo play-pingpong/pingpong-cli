@@ -397,7 +397,7 @@ pingpong collection:run shop
 | `collection:export <name> <file>`, `collection:import <file>` | Writes one to a file, or reads it from there |
 | `collection:delete <name>` | Deletes one, after asking |
 
-`collection:run` uses the environment in use, or another one with `--env <name>`. With `--file` it takes a file instead of a name. Such a file can come from someone else, so it only gets an environment that you name with `--env`. `collection:import` shows which servers the requests go to and which variables they use. Have a look before you run them. It stops at the first request that fails. The requests of a run share cookies and extracted values, and nothing of it is kept afterwards.
+`collection:run` uses the environment in use, or another one with `--env <name>`. With `--file` it takes a file instead of a name. Such a file can come from someone else, so it only gets an environment that you name with `--env`. `collection:import` shows which servers the requests go to and which variables they use. Have a look before you run them. It stops at the first request that fails. The requests of a run share cookies and extracted values, and nothing of it is kept afterwards. Answers are printed so that they are safe in a log. To get one exactly as it came, use `send`.
 
 To share requests with others or with the web app, use a [project](#running-a-project).
 

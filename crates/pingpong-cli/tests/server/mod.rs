@@ -96,6 +96,11 @@ fn answer(mut stream: TcpStream, port: u16, received: &Mutex<Vec<String>>) {
             if is_head { "zipped" } else { "" },
         ),
         "/gzip" | "/cut" => ("200 OK\r\nContent-Encoding: gzip".into(), ""),
+        // What a pipeline or a terminal would take for commands
+        "/commands" => (
+            "200 OK".into(),
+            "::error::made up\r\n  ::stop-commands::x\n##[group]a\tb\u{1b}[31m\nlast",
+        ),
         "/slow" => {
             std::thread::sleep(Duration::from_secs(3));
             (ok.into(), "{}")

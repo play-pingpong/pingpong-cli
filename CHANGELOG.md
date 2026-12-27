@@ -19,7 +19,7 @@ This file lists what changes for the people who use PingPong CLI. The versions f
 - `collection:run --file` uses no environment unless you give `--env`. `collection:import` shows where the requests go and which variables they use.
 - Links that lead out of a project folder, and links to folders, are no longer followed or skipped quietly. They are errors.
 - An answer larger than 100 MB is an error. So are variables that would grow past 10 million characters or 100 levels.
-- Names and messages from files and servers can't send codes to your terminal or commands to GitHub Actions.
+- Names and messages from files and servers can't send codes to your terminal or commands to GitHub Actions, and neither can the answers that `collection:run` prints.
 
 ### Stricter projects
 

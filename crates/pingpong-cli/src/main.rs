@@ -128,6 +128,12 @@ fn clean(text: &str) -> String {
     }
 }
 
+/// The same for the body of an answer, whose lines and tabs stay
+fn clean_lines(text: &str) -> String {
+    let clean_line = |line: &str| line.split('\t').map(clean).collect::<Vec<_>>().join("\t");
+    text.lines().map(clean_line).collect::<Vec<_>>().join("\n")
+}
+
 fn color_of(status: u64) -> &'static str {
     match status {
         200..300 => GREEN,

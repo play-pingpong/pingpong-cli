@@ -15,11 +15,13 @@ use crate::config::Settings;
 use crate::env::{Environments, Variables, as_text, names};
 use crate::load::Plan;
 use crate::send::{
-    Extract, describe, fill, parse_extracts, parse_header, print_body, print_checks,
-    print_extracts, read_data, send_one,
+    Extract, describe, fill, parse_extracts, parse_header, print_checks, print_extracts, read_data,
+    send_one,
 };
 use crate::waiting::wait;
-use crate::{CertificateArguments, GRAY, RESET, YELLOW, clean, client, confirm, print, store};
+use crate::{
+    CertificateArguments, GRAY, RESET, YELLOW, clean, clean_lines, client, confirm, print, store,
+};
 
 #[derive(Subcommand)]
 pub enum Command {
@@ -553,11 +555,16 @@ fn send_saved(
     } = prepare(request, base_url, variables, timeout)?;
     let (answer, milliseconds) = wait(&|| "Sending".into(), || send_one(client, &outgoing))?;
     let _ = anstream::stderr().write_all(describe(&answer, milliseconds, with_headers).as_bytes());
-    print_body(&answer)?;
-    if !stdout().is_terminal() {
-        // Otherwise the next answer starts on the same line
-        print("\n")?;
-    }
+    // Not exactly as it came, like `send` does: this is a log of several answers, and a pipeline reads commands in it
+    let shown = match (
+        serde_json::from_slice::<Value>(&answer.body),
+        str::from_utf8(&answer.body),
+    ) {
+        (Ok(value), _) if stdout().is_terminal() => format!("{value:#}"),
+        (_, Ok(text)) => clean_lines(text),
+        _ => "The answer isn't text.".into(),
+    };
+    print(&format!("{shown}\n"))?;
     if !print_checks(&checks, &answer, milliseconds) {
         return Ok(Outcome::Failed);
     }
