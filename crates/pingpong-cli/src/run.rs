@@ -23,10 +23,10 @@ use crate::{CertificateArguments, GRAY, GREEN, RED, RESET, YELLOW, clean, client
     after_help = "A secret variable gets its value from an environment variable: PINGPONG_SECRET_password for the secret \"password\"."
 )]
 pub struct Arguments {
-    /// The folder of a project or a workspace
+    /// The folder of a project
     folder: PathBuf,
-    /// One suite, such as suites/smoke.suite.yaml, one request or folder of requests, or one collection of a
-    /// workspace. Without it all suites run, or all requests if there are none.
+    /// One suite, such as suites/smoke.suite.yaml, one request or folder of requests, or one of several
+    /// collections. Without it all suites run, or all requests if there are none.
     suite: Option<String>,
     /// The environment to use instead of the suite's own, by its file name without .yml
     #[arg(short, long)]
@@ -122,7 +122,7 @@ fn run_into(arguments: &Arguments, all: &mut Results) -> Result<bool> {
             }
             if let (Some(wanted), false) = (wanted, is_found) {
                 return Err(format!(
-                    "There is no collection at {wanted} in this workspace"
+                    "There is no collection at {wanted} in this project"
                 ));
             }
         }
