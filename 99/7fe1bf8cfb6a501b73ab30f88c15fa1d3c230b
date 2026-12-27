@@ -1,0 +1,85 @@
+CHANGELOG.md
+  s_37f4c19e9b9925::t_a2bdbb09e01cdf 5-30
+Cargo.lock
+  s_37f4c19e9b9925::t_9a9ca20b09e9fe 81-119,154-162,218,267-286,304,569-574,599-604,627-646,653-661,680-688,701-710,725,727,741,749,797-810,854-862,955,1026-1036,1048-1058,1067-1087,1229-1237,1341-1368,1388-1389,1409-1410,1449
+README.md
+  s_37f4c19e9b9925::t_e1730236d47780 116-117,130,133-177,206-222,252,280-281,311,319,400,469-470
+crates/pingpong-cli/Cargo.toml
+  s_37f4c19e9b9925::t_a770255aebfdda 24-27
+crates/pingpong-cli/src/collection.rs
+  s_37f4c19e9b9925::t_5eac0fa64add19 3,9,15,22,84,108-109,177,182,187-188,215-216,284-334,374-379,385-386,390,436,496
+crates/pingpong-cli/src/curl.rs
+  s_37f4c19e9b9925::t_9bb565b0aad455 6,12-14,36,42,65-68,152-156,162,241-243,349-351
+crates/pingpong-cli/src/data.rs
+  s_37f4c19e9b9925::t_dd3066af5cd529 1-120
+crates/pingpong-cli/src/env.rs
+  s_37f4c19e9b9925::t_3e1bab21d455f8 116,123-138
+crates/pingpong-cli/src/junit.rs
+  s_37f4c19e9b9925::t_b37708079f826a 1-113
+crates/pingpong-cli/src/load.rs
+  s_37f4c19e9b9925::t_3f59258a8731e3 10,16,54-55,92,113,245,425
+crates/pingpong-cli/src/main.rs
+  s_37f4c19e9b9925::t_1052ec6162af98 8,13,21,24-25,80,89-128
+crates/pingpong-cli/src/run.rs
+  s_37f4c19e9b9925::t_be427feaf796eb 3,10-12,16-17,19,28-29,37-44,48-71,73-76,81-83,88-91,98-103,105-127,136-141,144-145,151,155-162,168-175,179-191,195,201-202,208,210-212,216-219,221-222,239-240,242-243,247-249,254-259,267-268,279-281,287,289-293,299-331,337,341,345-348,350-351,355,377,381-382,385-388,393,400,407
+crates/pingpong-cli/src/send.rs
+  s_37f4c19e9b9925::t_586da8105f5907 10-11,23-26,75-76,103,105,107,164,167,237,243,245-246,396,431-436,443
+crates/pingpong-cli/tests/certificates.rs
+  s_37f4c19e9b9925::t_52ade264a0fa90 1-178
+crates/pingpong-cli/tests/collection.rs
+  s_37f4c19e9b9925::t_892b9291bd2003 95,100,348-404
+crates/pingpong-cli/tests/env.rs
+  s_37f4c19e9b9925::t_db676f2956d529 123-124
+crates/pingpong-cli/tests/options.rs
+  s_37f4c19e9b9925::t_d71a34e8129c69 1-399
+crates/pingpong-cli/tests/run.rs
+  s_37f4c19e9b9925::t_a0e15d9ce98636 248,262-266
+crates/pingpong-cli/tests/send.rs
+  s_37f4c19e9b9925::t_1b2c5270fe8200 165-187
+crates/pingpong-cli/tests/server/mod.rs
+  s_37f4c19e9b9925::t_9af1bc09fae7ff 83-91
+crates/pingpong-core/Cargo.toml
+  s_37f4c19e9b9925::t_43842ec513229f 16,24,27
+crates/pingpong-core/src/certificates.rs
+  s_37f4c19e9b9925::t_401a995698e0ec 1-92
+crates/pingpong-core/src/folder.rs
+  s_37f4c19e9b9925::t_16c490f0d35368 3,8-19,22-28,36-78,91-93
+crates/pingpong-core/src/http.rs
+  s_37f4c19e9b9925::t_549518fa154cba 2,13,17-19,45,51,53-58,63,176,187-194,208-211,217-219,244-266
+crates/pingpong-core/src/lib.rs
+  s_37f4c19e9b9925::t_8f3e7941828b32 7,11,21,23,25,27-31
+crates/pingpong-core/src/oauth.rs
+  s_37f4c19e9b9925::t_645983e3246bfa 1-97
+crates/pingpong-core/src/project.rs
+  s_37f4c19e9b9925::t_f60adfc0a135bb 239,247-250,252-255,267-294,355-356,365
+crates/pingpong-core/src/request.rs
+  s_37f4c19e9b9925::t_4bd41f9b443922 12,56-58,65,87-89,104,118,148-155,157-174,179-180,395-402,405,437,442-513
+crates/pingpong-core/src/run.rs
+  s_37f4c19e9b9925::t_a71aad1bbb0830 7,12,30-33,173-176,182,216-224,463-479,483,509-511,519-521,523
+crates/pingpong-core/src/values.rs
+  s_37f4c19e9b9925::t_83c28f5c85fcb4 21-24,27-32,35-41,61-64,66-69,71,74
+crates/pingpong-core/tests/cases.rs
+  s_37f4c19e9b9925::t_74e1ca25834d5a 187-188,239-260,297-299,327-328
+crates/pingpong-core/tests/http.rs
+  s_37f4c19e9b9925::t_cffba956699e42 1-60
+crates/pingpong-core/tests/runs.rs
+  s_37f4c19e9b9925::t_178f7be33c0746 42-43
+format
+  s_37f4c19e9b9925::t_7165b40e066139 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "997fe1bf8cfb6a501b73ab30f88c15fa1d3c230b",
+  "prompts": {},
+  "sessions": {
+    "s_37f4c19e9b9925": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ae5e1d21-8a50-43ca-bef5-a0555ce96fda",
+        "model": "unknown"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
