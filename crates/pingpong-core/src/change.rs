@@ -72,17 +72,18 @@ fn change_mapping(mapping: &Mapping, before: &Map<String, Value>, after: &Map<St
     }
 }
 
-/// Changes an object or a list where it is. False when it has to be written anew.
+/// Changes an object or a list where it is. False when it has to be written anew, such as an empty one, because
+/// everything added to `[]` would end up on its line.
 fn change_node(node: Option<&YamlNode>, old: Option<&Value>, new: &Value) -> bool {
     match (node, old, new) {
         (Some(YamlNode::Mapping(mapping)), Some(Value::Object(old)), Value::Object(new))
-            if !new.is_empty() =>
+            if !old.is_empty() && !new.is_empty() =>
         {
             change_mapping(mapping, old, new);
             true
         }
         (Some(YamlNode::Sequence(sequence)), Some(Value::Array(old)), Value::Array(new))
-            if !new.is_empty() =>
+            if !old.is_empty() && !new.is_empty() =>
         {
             change_sequence(sequence, old, new);
             true

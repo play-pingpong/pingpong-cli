@@ -117,6 +117,21 @@ fn changes_only_the_lines_it_has_to() {
 }
 
 #[test]
+fn fills_an_empty_list_line_by_line() {
+    let text = change_file("a:\n  b: [] # none\n  c: 1\n", |file| {
+        file["a"]["b"] = json!([{ "d": "e" }])
+    })
+    .unwrap();
+    assert!(
+        text.contains("b:") && text.contains("\n    - d: e") && text.ends_with("\n  c: 1\n"),
+        "{text}"
+    );
+    // One that somebody wrote on a line stays there
+    let text = change_file("a: [b, c]\n", |file| file["a"] = json!(["b", "d"])).unwrap();
+    assert_eq!(text, "a: [b, d]\n");
+}
+
+#[test]
 fn keeps_the_kind_of_quotes() {
     let change = |text: &str, value: &str| {
         change_file(text, |file| drop(file.insert("a".into(), value.into()))).unwrap()
