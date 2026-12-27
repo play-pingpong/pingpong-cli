@@ -113,20 +113,33 @@ impl Environments {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Variables {
     pub values: Map<String, Value>,
     /// Where they come from
     environment: Option<String>,
 }
 
+/// `{{NAME}}`, `${NAME}` and `$NAME`
+static VARIABLE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}|\$\{([A-Za-z0-9_.-]+)\}|\$([A-Za-z_][A-Za-z0-9_]*)",
+    )
+    .unwrap()
+});
+
+/// The names of the variables that a text uses
+pub fn names(text: &str) -> impl Iterator<Item = &str> {
+    VARIABLE.captures_iter(text).filter_map(|found| {
+        let name = found.get(1).or(found.get(2)).or(found.get(3));
+        name.map(|name| name.as_str())
+    })
+}
+
 impl Variables {
     /// Fills in `{{NAME}}`, `${NAME}` and `$NAME`. Values stay as they are, also when they look like a variable.
     /// An unknown name is an error, except for `$NAME`, because that is often just text, as in GraphQL.
     pub fn fill(&self, text: &str) -> Result<String> {
-        static VARIABLE: LazyLock<Regex> = LazyLock::new(|| {
-            Regex::new(r"\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}|\$\{([A-Za-z0-9_.-]+)\}|\$([A-Za-z_][A-Za-z0-9_]*)").unwrap()
-        });
         let mut filled = String::new();
         let mut end = 0;
         for found in VARIABLE.captures_iter(text) {

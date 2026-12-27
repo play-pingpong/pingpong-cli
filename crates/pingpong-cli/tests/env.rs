@@ -120,7 +120,8 @@ fn a_value_is_kept_for_the_next_command() {
     let (code, text) = send(&["-e", "token=$.token", "user=$.user"]);
     assert!(
         code == 0
-            && text.contains("✓ token = \"t-1\"")
+            && text.contains("✓ token\n")
+            && !text.contains("= \"t-1\"")
             && text.contains("Kept in the environment 'dev'"),
         "{text}"
     );

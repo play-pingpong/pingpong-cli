@@ -39,6 +39,8 @@ fn run(
                 })
             },
             read_file: &|path| Err(format!("{path} is not here")),
+            row: None,
+            tokens: &Tokens::default(),
         },
     );
     (result.unwrap(), sent.into_inner())

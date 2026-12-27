@@ -7,7 +7,8 @@ use std::time::Instant;
 
 use clap::Args;
 use pingpong_core::{
-    Client, Cookies, Incoming, Outgoing, Part, Payload, Result, clean_method, clean_url, parse_json,
+    Certificates, Client, Cookies, Incoming, Outgoing, Part, Payload, Result, clean_method,
+    clean_url, parse_json,
 };
 use regex::Regex;
 use serde::de::IgnoredAny;
@@ -19,7 +20,10 @@ use crate::config::Settings;
 use crate::env::{Environments, Variables};
 use crate::json_path::extract;
 use crate::waiting::wait;
-use crate::{GRAY, GREEN, RED, RESET, YELLOW, client, color_of, cookies, history, print, shorten};
+use crate::{
+    CertificateArguments, GRAY, GREEN, RED, RESET, YELLOW, clean, client, color_of, cookies,
+    history, print,
+};
 
 #[derive(Args, Default)]
 pub struct Arguments {
@@ -68,6 +72,8 @@ pub struct Arguments {
     /// Don't keep the request in the history, nor the values of --extract
     #[arg(long)]
     no_save: bool,
+    #[command(flatten)]
+    certificates: CertificateArguments,
 }
 
 impl Arguments {
@@ -94,10 +100,11 @@ pub fn send(arguments: Arguments) -> Result<bool> {
     } else {
         Some(cookies::load()?)
     };
+    let certificates = arguments.certificates.read()?;
     if arguments.concurrent > 1 {
-        return send_many(&arguments, &request, &cookies);
+        return send_many(&arguments, &request, &cookies, &certificates);
     }
-    let client = client(arguments.proxy.as_deref(), cookies.clone())?;
+    let client = client(arguments.proxy.as_deref(), cookies.clone(), &certificates)?;
     let (answer, milliseconds) = wait(&|| "Sending".into(), || send_one(&client, &request))?;
     let _ = anstream::stderr()
         .write_all(describe(&answer, milliseconds, arguments.show_headers).as_bytes());
@@ -154,10 +161,10 @@ pub fn print_checks(checks: &[String], answer: &Incoming, milliseconds: u64) -> 
     let mut is_passed = true;
     for text in checks {
         let line = match check(text, answer, milliseconds) {
-            Ok(()) => format!("{GREEN}✓{RESET} {text}\n"),
+            Ok(()) => format!("{GREEN}✓{RESET} {}\n", clean(text)),
             Err(problem) => {
                 is_passed = false;
-                format!("{RED}✗ {text}{RESET}\n  {problem}\n")
+                format!("{RED}✗ {}{RESET}\n  {}\n", clean(text), clean(&problem))
             }
         };
         let _ = anstream::stderr().write_all(line.as_bytes());
@@ -227,15 +234,16 @@ impl Extract {
     }
 }
 
-/// Shows the values, and gives the ones that are there
+/// Shows which values are there, and gives them. They aren't shown, because they are often tokens.
 pub fn print_extracts(extracts: &[Extract], answer: &Incoming) -> Result<Vec<(String, Value)>> {
     let mut values = Vec::new();
     for entry in extracts {
         let Extract { name, path, .. } = entry;
         let found = entry.find(answer)?;
+        let (name_shown, path) = (clean(name), clean(path));
         let line = match &found {
-            Some(value) => format!("{GREEN}✓{RESET} {name} = {}\n", shorten(Some(value))),
-            None => format!("{RED}✗ There is no {path} in the answer for {name}{RESET}\n"),
+            Some(_) => format!("{GREEN}✓{RESET} {name_shown}\n"),
+            None => format!("{RED}✗ There is no {path} in the answer for {name_shown}{RESET}\n"),
         };
         let _ = anstream::stderr().write_all(line.as_bytes());
         values.extend(found.map(|value| (name.clone(), value)));
@@ -385,7 +393,7 @@ pub fn describe(answer: &Incoming, milliseconds: u64, with_headers: bool) -> Str
             answer
                 .headers
                 .iter()
-                .map(|(name, value)| format!("{GRAY}{name}:{RESET} {value}\n")),
+                .map(|(name, value)| format!("{GRAY}{name}:{RESET} {}\n", clean(value))),
         );
     }
     about
@@ -420,14 +428,19 @@ fn pick(answer: &Incoming, path: &str) -> Result<()> {
     }
 }
 
-fn send_many(arguments: &Arguments, request: &Outgoing, cookies: &Option<Cookies>) -> Result<bool> {
+fn send_many(
+    arguments: &Arguments,
+    request: &Outgoing,
+    cookies: &Option<Cookies>,
+    certificates: &Certificates,
+) -> Result<bool> {
     let what = || format!("Sending {} requests", arguments.concurrent);
     let results: Vec<Result<(Incoming, u64)>> = wait(&what, || {
         thread::scope(|scope| {
             // Each has its own connection and the same cookies
             let send = || {
                 send_one(
-                    &client(arguments.proxy.as_deref(), cookies.clone())?,
+                    &client(arguments.proxy.as_deref(), cookies.clone(), certificates)?,
                     request,
                 )
             };

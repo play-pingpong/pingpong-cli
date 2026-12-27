@@ -80,6 +80,15 @@ fn answer(mut stream: TcpStream, port: u16, received: &Mutex<Vec<String>>) {
             format!("302 Found\r\nLocation: http://localhost:{port}/new"),
             "",
         ),
+        "/token" => (
+            ok.into(),
+            r#"{"access_token":"tok-9","id_token":"id-9","expires_in":3600}"#,
+        ),
+        "/short-token" => (ok.into(), r#"{"access_token":"tok-9","expires_in":"5"}"#),
+        "/denied" => (
+            "400 Bad Request".into(),
+            r#"{"error":"invalid_client","error_description":"No s3cret/x here"}"#,
+        ),
         "/loop" => ("302 Found\r\nLocation: /loop".into(), ""),
         // Says that it is compressed, but there is nothing
         "/zipped" => (
@@ -87,6 +96,11 @@ fn answer(mut stream: TcpStream, port: u16, received: &Mutex<Vec<String>>) {
             if is_head { "zipped" } else { "" },
         ),
         "/gzip" | "/cut" => ("200 OK\r\nContent-Encoding: gzip".into(), ""),
+        // What a pipeline or a terminal would take for commands
+        "/commands" => (
+            "200 OK".into(),
+            "::error::made up\r\n  ::stop-commands::x\n##[group]a\tb\u{1b}[31m\nlast",
+        ),
         "/slow" => {
             std::thread::sleep(Duration::from_secs(3));
             (ok.into(), "{}")

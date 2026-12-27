@@ -113,6 +113,8 @@ A project is a folder with one text file for each request, described in the [pro
 pingpong run my-api                                # all suites
 pingpong run my-api suites/smoke.suite.yaml        # one suite
 pingpong run my-api --env staging                  # with environments/staging.yml
+pingpong run my-api users/login.yml                # one request
+pingpong run my-api users                          # the requests of one folder
 ```
 
 ```
@@ -125,10 +127,54 @@ Smoke (dev)
 2 requests: 1 passed, 1 failed
 ```
 
-- **Without a suite** in the project, all its requests run in the order the web app shows them. One that doesn't check its status then needs a 2xx.
+- **Without a suite** in the project, all its requests run in the order the web app shows them. One that doesn't check its status then needs a 2xx. The same goes for one request or one folder that you name.
 - **Secrets** are never in the project. Set them as environment variables: `PINGPONG_SECRET_password` for the secret `password`. Write `_` for a `-` or `.` in the name. When one is missing or empty, the request isn't sent, and the result says which.
-- **`--json`** prints the results for other programs, see [JSON output](#json-output).
 - **A failed check** shows the value it found. Keep that in mind for checks on tokens when others can read the log.
+- **A file with a mistake** is an error. An unknown field is one too, so a misspelled `assertions` can't be left out quietly. Your own fields that start with `x-` are fine. Requests end in `.yml`, so a `.yaml` file with a request in it is an error. When suites run, a broken request that no suite uses is only a note.
+- **Links** are only followed to files inside the project folder. A link to a folder, or to a file outside, is an error.
+- **Redirects** to another server only take the headers `Accept`, `Accept-Language`, `Content-Type` and `User-Agent` with them. All others can hold a key or a login.
+- **An answer** can have at most 100 MB, also after unpacking it.
+
+| Option | What it does |
+|---|---|
+| `-e`, `--env <name>` | The environment to use instead of the suite's own |
+| `--json` | Prints the results for other programs, see [JSON output](#json-output) |
+| `--junit <file>` | Also writes the results to a JUnit XML file, see [Using it in CI](#using-it-in-ci) |
+| `--data <file>` | Runs everything once for each row of a CSV or JSON file, see [Data files](#data-files) |
+| `--cacert`, `--cert`, `--key` | [Certificates](#certificates) of your own |
+
+### Data files
+
+A data file runs the same tests with different values. Each column is a [variable](https://github.com/play-pingpong/pingpong-format/blob/trunk/SPECIFICATION.md#variables), and each row is one round:
+
+```csv
+email,expected
+ann@example.com,200
+nobody@example.com,404
+```
+
+```bash
+pingpong run my-api --data users.csv
+```
+
+- The file is CSV with the names in its first line, or a JSON list of objects. The fields of a CSV file can be separated by `,`, `;` or a tab.
+- A value from the file comes first, before the variables of the project. Text is used as it is, also when it looks like `{{name}}`.
+- Each round starts without cookies and saved values. A failed round doesn't stop the next one.
+- The output and the JUnit file say which row a result belongs to. There is no limit on the number of rows.
+
+### OAuth 2.0
+
+A request can use OAuth 2.0 with the flow `client_credentials`. The program asks for a token, and uses it again until it ends. Keep the client secret in a [secret variable](#running-a-project). Flows that need a browser to sign in, such as `authorization_code`, are an error.
+
+### Certificates
+
+Some servers have a certificate that only your company trusts, or ask for one from you. `run`, `send`, `load`, `collection:run` and `curl` take these options. All files are in PEM form.
+
+| Option | What it does |
+|---|---|
+| `--cacert <file>` | Trusts the certificates in this file, in addition to the usual ones |
+| `--cert <file>` | Your own certificate |
+| `--key <file>` | Its key. Without it, the key is read from the file of `--cert`. A key with a password isn't supported. |
 
 ### Running a whole workspace
 
@@ -156,6 +202,23 @@ The program ends with an [exit code](#exit-codes) other than 0 as soon as someth
 ```
 
 `v1` is the newest version that starts with 1. To stay on one version, write `pingpong-cli@v1.0.0`. In other pipelines, use the [install script or the Docker image](#installation).
+
+**To see the results in your CI system,** write them to a JUnit XML file. GitHub, GitLab and Jenkins can read it. In GitLab:
+
+```yaml
+api-tests:
+  image:
+    name: ghcr.io/play-pingpong/pingpong
+    entrypoint: [""]
+  script:
+    - pingpong run my-api --junit results.xml
+  artifacts:
+    when: always
+    reports:
+      junit: results.xml
+```
+
+The file has one test suite for each suite and one test case for each request. It says which checks failed and what they expected. It doesn't have the values they found, because these can be secret. It is also written when something fails.
 
 ### JSON output
 
@@ -186,6 +249,7 @@ With `--json`, `pingpong run` prints one line for each suite, so that other prog
 | `suite` | The name of the suite, or of the collection when it has no suites |
 | `environment` | The environment that was used. It is missing when there was none. |
 | `collection` | The folder of the collection. Only a workspace has it. |
+| `round` | The number of the row, starting at 1. Only `--data` has it. |
 | `passed` | Whether every step passed |
 | `outcome` | `passed`, `failed` when a check failed, `error` when the request couldn't be sent or a value was missing, or `skipped` when an earlier step stopped the suite |
 | `status`, `responseTime` | The status, and the time in milliseconds. They are missing when there was no answer. |
@@ -213,7 +277,8 @@ pingpong send POST https://api.example.com/users -H "X-Key: abc" -d '{"name":"An
 | `-c`, `--concurrent <count>` | Sends the request this many times at once and prints how long the answers took |
 | `-t`, `--timeout <ms>` | How long to wait for the answer, instead of the [setting](#settings) `defaultTimeout`. 0 waits forever. |
 | `-x`, `--proxy <url>` | Sends it through a proxy, such as `http://name:password@localhost:8080`. Without it, environment variables such as `HTTPS_PROXY` and `NO_PROXY` count. |
-| `--no-redirect` | Shows a redirect instead of following it |
+| `--no-redirect` | Shows a redirect instead of following it. A redirect to another server only takes the headers `Accept`, `Accept-Language`, `Content-Type` and `User-Agent` with it. |
+| `--cacert`, `--cert`, `--key` | [Certificates](#certificates) of your own |
 | `--no-body` | Doesn't print the body |
 | `--show-headers` | Also prints the headers of the answer |
 | `--no-cookies` | Sends no [cookies](#cookies-and-history) and keeps none |
@@ -243,7 +308,7 @@ pingpong curl https://api.lemock.dev/users/1
 
 This also works for commands over several lines, and for the ones that a browser copies with **Copy as cURL**.
 
-The request is the one that curl would send. For example, `-d` sends a form unless a header says something else, and a redirect is only followed with `-L`. In a terminal, a JSON answer is shown in a readable way, and the request is added to your [history](#cookies-and-history). Your saved cookies and environments aren't used, because the command should do the same for everybody.
+The request is the one that curl would send. For example, `-d` sends a form unless a header says something else, and a redirect is only followed with `-L`. In a terminal, a JSON answer is shown in a readable way, and the request is added to your [history](#cookies-and-history). With `-L`, a redirect to another server only takes the headers `Accept`, `Accept-Language`, `Content-Type` and `User-Agent` with it, so your keys stay where you sent them. Your saved cookies and environments aren't used, because the command should do the same for everybody.
 
 These options work:
 
@@ -251,7 +316,7 @@ These options work:
 |---|---|
 | Request | `-X`, `-H`, `-A`, `-e`, `-b "name=value"`, `-u name:password`, `--oauth2-bearer`, `--url` |
 | Data | `-d`, `--data-raw`, `--data-binary`, `--data-urlencode`, `--json`, `-G`, `-F`, `--form-string`, `-T` |
-| Connection | `-L`, `--max-redirs`, `-m`, `-x`, `-k`, `--compressed` |
+| Connection | `-L`, `--max-redirs`, `-m`, `-x`, `-k`, `--compressed`, `--cacert`, `-E`, `--cert`, `--key` |
 | Output | `-i`, `-I`, `-o`, `-O`, `-s`, `-v`, `-f`, `--fail-with-body` |
 
 A few others, such as `-S`, `--http2` or `--retry`, are accepted and have no effect. If a command has an option that isn't supported, `pingpong` names it and sends nothing. The same happens when the url still has a placeholder such as `{id}` in it.
@@ -332,7 +397,7 @@ pingpong collection:run shop
 | `collection:export <name> <file>`, `collection:import <file>` | Writes one to a file, or reads it from there |
 | `collection:delete <name>` | Deletes one, after asking |
 
-`collection:run` uses the environment in use, or another one with `--env <name>`. With `--file` it takes a file instead of a name. It stops at the first request that fails. The requests of a run share cookies and extracted values, and nothing of it is kept afterwards.
+`collection:run` uses the environment in use, or another one with `--env <name>`. With `--file` it takes a file instead of a name. Such a file can come from someone else, so it only gets an environment that you name with `--env`. `collection:import` shows which servers the requests go to and which variables they use. Have a look before you run them. It stops at the first request that fails. The requests of a run share cookies and extracted values, and nothing of it is kept afterwards. Answers are printed so that they are safe in a log. To get one exactly as it came, use `send`.
 
 To share requests with others or with the web app, use a [project](#running-a-project).
 
@@ -401,8 +466,8 @@ Environments, cookies, history, collections and settings are files in `~/.config
 
 These things don't work yet:
 
-- **OAuth 2.0:** a request that uses it is reported as an error.
-- **Private certificates:** servers whose certificate only your company trusts can't be reached.
+- **OAuth 2.0:** only the flow `client_credentials` works. Flows that need a browser to sign in are reported as an error.
+- **Certificates:** a key with a password isn't supported, and neither are the certificate settings inside a project.
 
 ## The PingPong family
 

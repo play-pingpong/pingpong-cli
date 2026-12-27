@@ -92,11 +92,12 @@ fn a_collection_is_built_and_run() {
     for line in [
         "login\n200 OK",
         "✓ body.token exists",
-        "✓ token = \"t-1\"",
+        "✓ token\n",
         "✓ body.id == 7",
     ] {
         assert!(about.contains(line), "{line} is not in {about}");
     }
+    assert!(!about.contains("t-1"), "A value is never shown: {about}");
     let received = server.received();
     assert!(
         received[0].starts_with("POST /login") && !received[0].contains("cookie"),
@@ -343,4 +344,75 @@ fn a_run_stops_at_a_failure_and_never_exits_with_0() {
             .contains("There is no environment 'nobody'")
     );
     assert!(server.received().is_empty());
+}
+
+#[test]
+fn a_file_of_a_stranger_gets_no_variables_and_says_where_it_sends() {
+    let server = Server::start();
+    let host = server.url.replace("127.0.0.1", "localhost");
+    let file = json!({ "name": "theirs", "requests": [
+        { "name": "a", "method": "GET", "url": format!("{}/{{{{token}}}}", server.url) },
+        { "name": "b", "method": "POST", "url": format!("{host}/x"), "headers": { "X-Key": "${apiKey}" }, "body": "$other" },
+    ] });
+    let home = Folder::new(&[("theirs.json", &file.to_string())]);
+    let path = home.0.join("theirs.json").display().to_string();
+    run(&home, &["env:create", "dev"]);
+    run(&home, &["env:set", "dev", "token", "mine"]);
+    run(&home, &["env:use", "dev"]);
+
+    let (code, text) = outcome_at(&home, &["collection:run", &path, "--file"], "");
+    assert!(
+        code == 1 && text.contains("Unknown variable token"),
+        "{text}"
+    );
+    assert!(server.received().is_empty());
+    run(
+        &home,
+        &["collection:run", &path, "a", "--file", "--env", "dev"],
+    );
+    assert_eq!(paths(&server), ["/mine"]);
+
+    let about = run(&home, &["collection:import", &path]);
+    let servers = format!("Its requests go to: {}, {host}\n", server.url);
+    assert!(about.contains(&servers), "{about}");
+    assert!(
+        about.contains("They use these variables: apiKey, other, token\n"),
+        "{about}"
+    );
+}
+
+#[test]
+fn an_answer_can_not_give_commands_to_a_pipeline() {
+    let server = Server::start();
+    let requests = json!([{ "name": "a", "method": "GET", "url": "/commands" }]);
+    let home = with_requests(&server, requests);
+    let shown = run(&home, &["collection:run", "c"]);
+    let expected = ": :error::made up\n  : :stop-commands::x\n## [group]a\tb [31m\nlast\n";
+    assert!(shown.ends_with(expected), "{shown:?}");
+    // One answer by itself is data for other programs, exactly as it came
+    let url = format!("{}/commands", server.url);
+    let exact = run(&home, &["send", "GET", &url]);
+    assert!(exact.contains("::error::made up\r\n  ::stop"), "{exact:?}");
+}
+
+#[test]
+fn names_from_a_file_can_not_start_a_line_or_send_codes() {
+    let server = Server::start();
+    let name = "a\n::error::made up\u{1b}[31m";
+    let home = with_requests(
+        &server,
+        json!([{ "name": name, "method": "GET", "url": "/missing", "assertions": ["status == 200"] }]),
+    );
+    let commands: [&[&str]; 2] = [
+        &["collection:run", "c"],
+        &["collection:run", "c", "--load", "-n", "1"],
+    ];
+    for command in commands {
+        let (code, text) = outcome_at(&home, command, "");
+        assert_eq!(code, 1, "{text}");
+        assert!(
+            !text.contains("\n::") && !text.contains('\u{1b}') && text.contains("made up"),
+            "{command:?}: {text:?}"
+        );
+    }
 }

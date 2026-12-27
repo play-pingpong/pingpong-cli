@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use url::{Url, form_urlencoded};
 
 use crate::Result;
+use crate::oauth::TokenRequest;
 use crate::project::{Body, Defaults, Details, Field, FormField, Parameter, Query, Request};
 use crate::values::{Variables, fill};
 
@@ -52,12 +53,16 @@ macro_rules! active {
 }
 pub(crate) use active;
 
+/// Gives the OAuth 2.0 token for a request, from the server or from before
+pub type GetToken<'a> = dyn Fn(&TokenRequest) -> Result<String> + 'a;
+
 /// Fills in a request. `outer` is what it gets from the collection and then each folder, from the outside in.
 pub fn build_request(
     request: &Request,
     outer: &[&Defaults],
     variables: &Variables,
     read_file: &dyn Fn(&str) -> Result<Vec<u8>>,
+    get_token: &GetToken,
 ) -> Result<Outgoing> {
     let settings: Vec<_> = outer
         .iter()
@@ -79,7 +84,9 @@ pub fn build_request(
                 .method
                 .as_deref()
                 .ok_or("The request has no method")?;
-            build(details, method, body, outer, &settings, variables)
+            build(
+                details, method, body, outer, &settings, variables, get_token,
+            )
         }
         (Some("graphql"), _, Some(details)) => {
             let method = details.method.as_deref().unwrap_or("POST");
@@ -94,6 +101,7 @@ pub fn build_request(
                 outer,
                 &settings,
                 variables,
+                get_token,
             )
         }
         _ => Err("Only http and graphql requests are supported".into()),
@@ -107,6 +115,7 @@ fn build<B>(
     outer: &[&Defaults],
     settings: &[&Map<String, Value>],
     variables: &Variables,
+    get_token: &GetToken,
 ) -> Result<Outgoing> {
     let mut headers = BTreeMap::new();
     let (content_type, body) = body.unzip();
@@ -136,17 +145,39 @@ fn build<B>(
             .find(is_own),
         auth => auth.as_ref().filter(is_own),
     };
-    let mut query = None;
-    match auth.map(|auth| build_auth(auth, variables)).transpose()? {
+    let (timeout, follow_redirects, max_redirects) = resolve_settings(settings)?;
+    let method = clean_method(method)?;
+    // Everything else is checked first, so a mistake doesn't ask for a token
+    let mut url = build_url(details, variables, None)?;
+    match auth
+        .map(|auth| build_auth(auth, variables, timeout))
+        .transpose()?
+    {
         Some(Credentials::Header(name, value)) => drop(headers.insert(name, value)),
-        Some(Credentials::Query(text)) => query = Some(text),
+        Some(Credentials::Query(text)) => url = build_url(details, variables, Some(text))?,
+        Some(Credentials::Token {
+            request,
+            scheme,
+            query,
+        }) => {
+            let token = get_token(&request)?;
+            match query {
+                Some(name) => {
+                    let text = format!("{}={}", encode(&name), encode(&token));
+                    url = build_url(details, variables, Some(text))?;
+                }
+                None => {
+                    let value = format!("{scheme} {token}").trim().to_string();
+                    headers.insert("authorization".into(), value);
+                }
+            }
+        }
         None => {}
     }
 
-    let (timeout, follow_redirects, max_redirects) = resolve_settings(settings)?;
     Ok(Outgoing {
-        method: clean_method(method)?,
-        url: build_url(details, variables, query)?,
+        method,
+        url,
         headers,
         body,
         timeout,
@@ -361,9 +392,17 @@ fn build_query(body: Option<&Query>, variables: &Variables) -> Result<String> {
 enum Credentials {
     Header(String, String),
     Query(String),
+    /// An OAuth 2.0 token, which still has to be asked for
+    Token {
+        request: Box<TokenRequest>,
+        /// The word before the token in the `authorization` header
+        scheme: String,
+        /// The name of the query parameter, when it goes there instead
+        query: Option<String>,
+    },
 }
 
-fn build_auth(auth: &Value, variables: &Variables) -> Result<Credentials> {
+fn build_auth(auth: &Value, variables: &Variables, timeout: u64) -> Result<Credentials> {
     let kind = auth["type"].as_str().unwrap_or_default();
     let field = |name: &str| {
         fill(
@@ -395,8 +434,81 @@ fn build_auth(auth: &Value, variables: &Variables) -> Result<Credentials> {
                 _ => Err("apikey auth needs a placement: header or query".into()),
             }
         }
+        "oauth2" => build_oauth(auth, variables, timeout),
         _ => Err(format!("Unsupported auth: {kind}")),
     }
+}
+
+fn build_oauth(auth: &Value, variables: &Variables, timeout: u64) -> Result<Credentials> {
+    let text = |value: &Value| fill(value.as_str().unwrap_or_default(), variables);
+    match auth["flow"].as_str().unwrap_or_default() {
+        "client_credentials" => {}
+        "" => return Err("oauth2 auth has no flow".into()),
+        "authorization_code" => {
+            return Err("OAuth 2.0 with authorization_code needs a browser to sign in".into());
+        }
+        flow => return Err(format!("The OAuth 2.0 flow {flow} is not supported")),
+    }
+    let address = text(&auth["accessTokenUrl"])?;
+    if address.is_empty() {
+        return Err("Auth has no token address".into());
+    }
+    let id = text(&auth["credentials"]["clientId"])?;
+    let secret = text(&auth["credentials"]["clientSecret"])?;
+    let is_in_body = secret.is_empty() || auth["credentials"]["placement"] == "body";
+
+    let mut headers = BTreeMap::from([
+        ("accept".to_string(), "application/json".to_string()),
+        (
+            "content-type".into(),
+            "application/x-www-form-urlencoded".into(),
+        ),
+    ]);
+    let mut fields = vec![
+        ("grant_type", "client_credentials".to_string()),
+        ("scope", text(&auth["scope"])?),
+    ];
+    if is_in_body {
+        fields.extend([("client_id", id), ("client_secret", secret.clone())]);
+    } else {
+        let login = format!("{}:{}", encode(&id), encode(&secret));
+        let basic = format!("Basic {}", BASE64_STANDARD.encode(login));
+        headers.insert("authorization".into(), basic);
+    }
+    let mut form = form_urlencoded::Serializer::new(String::new());
+    for (name, value) in fields.iter().filter(|(_, value)| !value.is_empty()) {
+        form.append_pair(name, value);
+    }
+
+    let placement = &auth["tokenConfig"]["placement"];
+    let query = Some(text(&placement["query"])?).filter(|name| !name.is_empty());
+    // The schema calls `header` the name of a header, but Bruno writes the word before the token there
+    let scheme = match &placement["header"] {
+        Value::Null => "Bearer".into(),
+        header => text(header)?,
+    };
+    let scheme = match scheme.eq_ignore_ascii_case("authorization") {
+        true => "Bearer".into(),
+        false => scheme,
+    };
+    Ok(Credentials::Token {
+        request: Box::new(TokenRequest {
+            outgoing: Outgoing {
+                method: "POST".into(),
+                url: clean_url(&address)?,
+                headers,
+                body: Some(Payload::Text(form.finish())),
+                timeout,
+                // Another server must not get the secret
+                follow_redirects: false,
+                max_redirects: 0,
+            },
+            secret,
+            use_id_token: auth["tokenConfig"]["source"] == "id_token",
+        }),
+        scheme,
+        query,
+    })
 }
 
 /// The timeout, whether to follow redirects, and how many. The last layer is the closest one and wins.
