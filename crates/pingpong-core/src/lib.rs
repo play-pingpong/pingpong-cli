@@ -5,6 +5,7 @@
 
 mod assertions;
 mod certificates;
+mod change;
 mod cookies;
 mod folder;
 mod http;
@@ -19,8 +20,9 @@ pub type Result<T> = std::result::Result<T, String>;
 
 pub use assertions::{Assertion, check};
 pub use certificates::Certificates;
+pub use change::change_file;
 pub use cookies::{Cookie, Cookies};
-pub use folder::{Files, read_file, read_folder};
+pub use folder::{Files, read_file, read_folder, write_file};
 pub use http::{Client, Incoming};
 pub use oauth::{TokenRequest, Tokens};
 pub use project::*;

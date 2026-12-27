@@ -236,7 +236,7 @@ pub struct Project {
     pub problems: BTreeMap<String, String>,
 }
 
-fn parse_yaml(text: &str) -> Result<Value> {
+pub(crate) fn parse_yaml(text: &str) -> Result<Value> {
     // Only what YAML 1.2 says is a number or boolean, so `no` and `1_000` stay text
     let options = serde_saphyr::options! {
         strict_booleans: true,

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
-use std::fs;
-use std::io::ErrorKind;
-use std::path::Path;
+use std::fs::{self, File};
+use std::io::{ErrorKind, Write};
+use std::path::{Path, PathBuf};
 
 use crate::Result;
 
@@ -83,6 +83,39 @@ fn add_files(
 
 /// Reads a file that a form sends. The path was checked to stay inside the folder, but a link can still lead out.
 pub fn read_file(folder: &Path, path: &str) -> Result<Vec<u8>> {
+    fs::read(find_file(folder, path)?).map_err(|error| format!("{path}: {error}"))
+}
+
+/// Writes a project file, if it still has the text that was read `before`. False means that something else changed it
+/// or took it away, and nothing was written.
+pub fn write_file(folder: &Path, path: &str, before: &str, text: &str) -> Result<bool> {
+    let problem = |error| format!("{path}: {error}");
+    if !folder.join(path).exists() {
+        return Ok(false);
+    }
+    let file = find_file(folder, path)?;
+    if fs::read(&file).map_err(problem)? != before.as_bytes() {
+        return Ok(false);
+    }
+    // Written next to it and then moved in its place, so a full disk or a crash can't leave half a file. The dot
+    // keeps it out of the project until then.
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let new = file.with_file_name(format!(".{name}.{}.new", std::process::id()));
+    let written = (|| {
+        let mut target = File::options().write(true).create_new(true).open(&new)?;
+        target.write_all(text.as_bytes())?;
+        target.set_permissions(fs::metadata(&file)?.permissions())?;
+        target.sync_all()?;
+        fs::rename(&new, &file)
+    })();
+    if written.is_err() {
+        fs::remove_file(&new).ok();
+    }
+    written.map(|()| true).map_err(problem)
+}
+
+/// Where a file really is, when that is inside the project
+fn find_file(folder: &Path, path: &str) -> Result<PathBuf> {
     let problem = |error| format!("{path}: {error}");
     let file = folder.join(path).canonicalize().map_err(problem)?;
     if !file.starts_with(folder.canonicalize().map_err(problem)?) {
@@ -91,5 +124,5 @@ pub fn read_file(folder: &Path, path: &str) -> Result<Vec<u8>> {
     if !file.is_file() {
         return Err(format!("Not a file: {path}"));
     }
-    fs::read(file).map_err(problem)
+    Ok(file)
 }
