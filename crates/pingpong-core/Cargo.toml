@@ -22,6 +22,7 @@ time = { version = "0.3.55", features = ["formatting", "parsing", "serde-well-kn
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
 url = "2.5.9"
 webpki-root-certs = "1.0.10"
+yaml-edit = { version = "0.3.6", default-features = false }
 
 [dev-dependencies]
 flate2 = "1.1.11"
