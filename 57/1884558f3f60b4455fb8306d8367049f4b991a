@@ -1,0 +1,27 @@
+.github/dependabot.yml
+  s_37f4c19e9b9925::t_09fd947306d622 1-9
+.github/workflows/apt.yml
+  s_37f4c19e9b9925::t_9858fba2599ffa 26,38,42
+.github/workflows/build.yml
+  s_37f4c19e9b9925::t_db3e676483031c 45,80,94,97,174,183
+.github/workflows/release.yml
+  s_37f4c19e9b9925::t_d8b7de12d776bf 20,54-55,86,89,93-94,120
+.github/workflows/test.yml
+  s_37f4c19e9b9925::t_e7be3bc8622c9f 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "571884558f3f60b4455fb8306d8367049f4b991a",
+  "prompts": {},
+  "sessions": {
+    "s_37f4c19e9b9925": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ae5e1d21-8a50-43ca-bef5-a0555ce96fda",
+        "model": "unknown"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
