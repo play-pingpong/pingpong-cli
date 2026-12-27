@@ -1,0 +1,21 @@
+crates/pingpong-core/src/change.rs
+  s_37f4c19e9b9925::t_eb9868fb47b000 147-150,155-162
+crates/pingpong-core/tests/change.rs
+  s_37f4c19e9b9925::t_eb9868fb47b000 119-133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a040d418fd172698d70f47118f7252d50806b824",
+  "prompts": {},
+  "sessions": {
+    "s_37f4c19e9b9925": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ae5e1d21-8a50-43ca-bef5-a0555ce96fda",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
