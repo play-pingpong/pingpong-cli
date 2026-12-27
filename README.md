@@ -176,9 +176,9 @@ Some servers have a certificate that only your company trusts, or ask for one fr
 | `--cert <file>` | Your own certificate |
 | `--key <file>` | Its key. Without it, the key is read from the file of `--cert`. A key with a password isn't supported. |
 
-### Running a whole workspace
+### Several collections in one project
 
-A workspace holds several collections and the environments they share. The web app exports one from the workspace menu at the top. You run it in the same way, with its folder:
+A project can hold several collections, and environments that all of them share. Its folder has a `workspace.yml` then. The web app exports one from the project menu at the top. You run it in the same way:
 
 ```bash
 pingpong run orbit-store --env staging                        # all collections
@@ -186,9 +186,9 @@ pingpong run orbit-store collections/store-api                # one collection
 pingpong run orbit-store collections/store-api/suites/smoke.suite.yaml
 ```
 
-The collections run in the order in which the workspace lists them, and you get one result for all of them. If one collection is broken, that is an error, but the others still run.
+The collections run in the order in which `workspace.yml` lists them, and you get one result for all of them. If one collection is broken, that is an error, but the others still run.
 
-The environment you choose can be one that the workspace shares, one of a collection, or both. If both have an environment with this name, the values of the collection come first. When neither has it, the collection is reported as an error and nothing is sent.
+The environment you choose can be one that the project shares, one of a collection, or both. If both have an environment with this name, the values of the collection come first. When neither has it, the collection is reported as an error and nothing is sent.
 
 ### Using it in CI
 
@@ -248,7 +248,7 @@ With `--json`, `pingpong run` prints one line for each suite, so that other prog
 |---|---|
 | `suite` | The name of the suite, or of the collection when it has no suites |
 | `environment` | The environment that was used. It is missing when there was none. |
-| `collection` | The folder of the collection. Only a workspace has it. |
+| `collection` | The folder of the collection. Only a project with a `workspace.yml` has it. |
 | `round` | The number of the row, starting at 1. Only `--data` has it. |
 | `passed` | Whether every step passed |
 | `outcome` | `passed`, `failed` when a check failed, `error` when the request couldn't be sent or a value was missing, or `skipped` when an earlier step stopped the suite |
