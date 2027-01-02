@@ -1,7 +1,7 @@
 //! OAuth 2.0 with client credentials, the one flow that works without a browser
 
-use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -26,11 +26,20 @@ struct Token {
     expires: Option<Instant>,
 }
 
-/// The tokens of one run of the program. Each is asked for again only when it ends.
+/// The tokens of one run of the program, or of a project that is open. Each is asked for again only when it ends.
 #[derive(Default)]
-pub struct Tokens(RefCell<HashMap<String, Token>>);
+pub struct Tokens(Mutex<HashMap<String, Token>>);
 
 impl Tokens {
+    fn all(&self) -> MutexGuard<'_, HashMap<String, Token>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// For when a server doesn't take one any more before its time is over
+    pub fn clear(&self) {
+        self.all().clear();
+    }
+
     pub(crate) fn get(
         &self,
         request: &TokenRequest,
@@ -43,14 +52,14 @@ impl Tokens {
         let key = format!("{url} {headers:?} {body:?} {}", request.use_id_token);
         // Not one that ends while the request is on its way
         let soon = Instant::now() + Duration::from_secs(10);
-        if let Some(token) = self.0.borrow().get(&key)
+        if let Some(token) = self.all().get(&key)
             && token.expires.is_none_or(|expires| expires > soon)
         {
             return Ok(token.value.clone());
         }
         let token = ask(request, send)?;
         let value = token.value.clone();
-        self.0.borrow_mut().insert(key, token);
+        self.all().insert(key, token);
         Ok(value)
     }
 }
