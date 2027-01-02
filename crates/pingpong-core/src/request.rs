@@ -256,7 +256,8 @@ fn build_url<B>(
     if !full_query.is_empty() {
         full += &format!("?{}", full_query.join("&"));
     }
-    clean_url(&full)
+    // The fragment is off already, so this one is from a value, and would cut off everything after it
+    clean_url(&full.replace('#', "%23"))
 }
 
 pub fn clean_method(method: &str) -> Result<String> {

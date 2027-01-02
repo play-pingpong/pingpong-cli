@@ -321,9 +321,11 @@ pub fn fill(
     for (name, value) in headers {
         filled.insert(name.to_lowercase(), variables.fill(value)?);
     }
+    // A `#` in the url ends it, but one in a value must not cut off what comes after it
+    let url = variables.fill(url.split('#').next().unwrap_or_default())?;
     Ok(Outgoing {
         method: clean_method(method)?,
-        url: clean_url(&variables.fill(url)?)?,
+        url: clean_url(&url.replace('#', "%23"))?,
         headers: filled,
         body: body.map(Payload::Text),
         timeout,
