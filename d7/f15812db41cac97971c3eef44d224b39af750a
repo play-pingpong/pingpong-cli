@@ -1,0 +1,19 @@
+crates/pingpong-core/src/oauth.rs
+  s_3062bdbb02f4d9::t_023cf52d51de23 4,29,31,34-42,55,62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d7f15812db41cac97971c3eef44d224b39af750a",
+  "prompts": {},
+  "sessions": {
+    "s_3062bdbb02f4d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7b2078d1-a709-4467-928d-cba31b7b092e",
+        "model": "unknown"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
