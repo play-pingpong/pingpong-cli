@@ -97,6 +97,18 @@ fn send_fills_in_the_environment_in_use() {
     );
     assert!(request.ends_with("query ($id: ID!) { a b }"), "{request}");
 
+    // A `#` in a value doesn't cut off what comes after it
+    set("term", "C# and Go");
+    all(
+        &home,
+        &[&["send", "GET", "{{api}}/find?q=$term&limit=5#$term"]],
+    );
+    let request = server.received().remove(0);
+    assert!(
+        request.starts_with("GET /find?q=C%23%20and%20Go&limit=5 HTTP"),
+        "{request}"
+    );
+
     for url in ["{{api}}/{{nobody}}", "{{api}}/${nobody}"] {
         let (code, text) = outcome_at(&home, &["send", "GET", url], "");
         assert!(

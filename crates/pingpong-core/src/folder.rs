@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{ErrorKind, Write};
+use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use crate::Result;
@@ -8,14 +8,14 @@ use crate::Result;
 /// Paths with forward slashes, and the text of each file
 pub type Files = BTreeMap<String, String>;
 
-/// Reads the project files in a folder. The paths have forward slashes on every system. The second map has the
-/// links that weren't read, and why. A project from a stranger could otherwise send any file of this computer.
+/// Reads the project files in a folder. The paths have forward slashes on every system. The second map has what
+/// wasn't read, and why: files and folders that can't be, and links that lead out. A project from a stranger could
+/// otherwise send any file of this computer.
 pub fn read_folder(folder: &Path) -> Result<(Files, BTreeMap<String, String>)> {
-    let root = folder
-        .canonicalize()
-        .map_err(|error| format!("{}: {error}", folder.display()))?;
+    let problem = |error| format!("{}: {error}", folder.display());
+    let root = folder.canonicalize().map_err(problem)?;
     let (mut files, mut problems) = (Files::new(), BTreeMap::new());
-    add_files(&root, folder, "", &mut files, &mut problems)?;
+    add_files(&root, folder, "", &mut files, &mut problems).map_err(problem)?;
     Ok((files, problems))
 }
 
@@ -25,23 +25,24 @@ fn add_files(
     prefix: &str,
     files: &mut Files,
     problems: &mut BTreeMap<String, String>,
-) -> Result<()> {
-    let problem = |path: &Path, error: std::io::Error| format!("{}: {error}", path.display());
-    for entry in fs::read_dir(folder).map_err(|error| problem(folder, error))? {
-        let entry = entry.map_err(|error| problem(folder, error))?;
+) -> io::Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if name.starts_with('.') || name == "node_modules" {
             continue;
         }
         let path = entry.path();
-        let kind = entry.file_type().map_err(|error| problem(&path, error))?;
+        let kind = entry.file_type()?;
         // Every `.yaml` file is read, to find requests that have the wrong ending
         let is_read = name.ends_with(".yml") || name.ends_with(".yaml");
         let is_project_file = name.ends_with(".yml") || name.ends_with(".suite.yaml");
         let shown = format!("{prefix}{name}");
         // Links to folders are never followed, so one back to a folder above can't go around forever
         if kind.is_dir() {
-            add_files(root, &path, &format!("{shown}/"), files, problems)?;
+            if let Err(error) = add_files(root, &path, &format!("{shown}/"), files, problems) {
+                problems.insert(shown, error.to_string());
+            }
             continue;
         }
         if kind.is_symlink() {
@@ -75,7 +76,7 @@ fn add_files(
             Ok(text) => drop(files.insert(shown, text)),
             // Such a file of another tool is none of ours
             Err(error) if !is_project_file && error.kind() == ErrorKind::InvalidData => {}
-            Err(error) => return Err(problem(&path, error)),
+            Err(error) => drop(problems.insert(shown, error.to_string())),
         }
     }
     Ok(())

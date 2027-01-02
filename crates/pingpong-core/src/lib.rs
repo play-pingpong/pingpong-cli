@@ -12,6 +12,7 @@ mod http;
 mod oauth;
 mod project;
 mod request;
+mod rows;
 mod run;
 mod values;
 
@@ -27,6 +28,7 @@ pub use http::{Client, Incoming};
 pub use oauth::{TokenRequest, Tokens};
 pub use project::*;
 pub use request::{GetToken, Outgoing, Part, Payload, build_request, clean_method, clean_url};
+pub use rows::{Row, parse_rows};
 pub use run::{
     CheckResult, Options, Outcome, Run, StepResult, SuiteResult, request_paths, run_all,
     run_requests, run_suite,

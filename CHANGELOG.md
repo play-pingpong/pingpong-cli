@@ -2,6 +2,11 @@
 
 This file lists what changes for the people who use PingPong CLI. The versions follow [Semantic Versioning](https://semver.org): your scripts and pipelines keep working until the first number changes. That includes the exit codes and the output of `pingpong run --json`.
 
+## 1.1.1 (not released yet)
+
+- A `#` in the value of a variable, such as `C# and Go`, is sent as `%23`. Before, it cut off the rest of the url, and the request could still pass.
+- A file or folder that can't be read is reported, and the rest of the project runs. Before, nothing ran. `pingpong run` still ends with an exit code other than 0.
+
 ## 1.1.0 (2026-12-27)
 
 ### New

@@ -73,6 +73,32 @@ fn a_broken_request_is_never_silent() {
 
 #[cfg(unix)]
 #[test]
+fn what_can_not_be_read_does_not_stop_the_others() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let server = Server::start();
+    let folder = Folder::new(&[
+        MAIN,
+        ("good.yml", &get(&server.url)),
+        ("locked/one.yml", ""),
+    ]);
+    fs::write(folder.0.join("latin.yml"), b"a: caf\xe9").unwrap();
+    let allow = |mode| {
+        let permissions = fs::Permissions::from_mode(mode);
+        fs::set_permissions(folder.0.join("locked"), permissions).unwrap();
+    };
+    allow(0o000);
+    let (code, text) = outcome(&["run", folder.path()]);
+    allow(0o755);
+    assert_eq!(code, 1, "{text}");
+    for part in ["✗ latin.yml: ", "✗ locked: ", "1 request: 1 passed"] {
+        assert!(text.contains(part), "{part} is not in {text}");
+    }
+    assert_eq!(server.received().len(), 1);
+}
+
+#[cfg(unix)]
+#[test]
 fn links_that_lead_out_of_the_project_are_not_followed() {
     use std::os::unix::fs::symlink;
 
