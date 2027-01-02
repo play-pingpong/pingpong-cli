@@ -7,13 +7,13 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use clap::Args;
 use pingpong_core::{
-    Certificates, Cookies, Environment, Options, Outcome, Project, Result, StepResult, SuiteResult,
-    Tokens, WorkspaceCollection, read_file, read_folder, read_project, read_workspace,
+    Certificates, Cookies, Environment, Options, Outcome, Project, Result, Row, StepResult,
+    SuiteResult, Tokens, WorkspaceCollection, read_file, read_folder, read_project, read_workspace,
     request_paths, run_requests, run_suite,
 };
 use serde_json::{Value, json};
 
-use crate::data::{Row, read_rows};
+use crate::data::read_rows;
 use crate::junit::{Suite, junit};
 use crate::waiting::wait;
 use crate::{CertificateArguments, GRAY, GREEN, RED, RESET, YELLOW, clean, client, print, shorten};

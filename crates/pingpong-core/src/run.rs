@@ -96,7 +96,7 @@ pub struct SuiteResult {
     pub steps: Vec<StepResult>,
 }
 
-fn is_name(name: &str) -> bool {
+pub(crate) fn is_name(name: &str) -> bool {
     static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9_.-]+$").unwrap());
     NAME.is_match(name)
 }
